@@ -2,6 +2,12 @@
 Version 22.2.6
 *******************************************************************************
 
+- PR #701: Accept an empty CDATA section in the XML parser.
+  ixmlParseBufferEx() failed with IXML_SYNTAX_ERR for valid XML such as
+  <a><![CDATA[]]></a>, which generators produce when they wrap a
+  possibly empty value in CDATA. The section now becomes a CDATA node
+  with an empty value.
+
 - PR #699: Report where the GHSA-323w socket test stops. It hung again on
   macOS until ctest killed it, so the send() timeout of PR #672 did not
   cover the hang. A watchdog now prints the stage, what sock_write()
