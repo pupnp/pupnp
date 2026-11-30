@@ -2,7 +2,11 @@
 Version 22.2.7
 *******************************************************************************
 
-
+- GHSA-qp25-6m74-phgm: Make ixmlDocument_getElementById() and the owner
+  document update in ixmlDocument_importNode() iterative. Both recursed on
+  every child and sibling without a limit, so a deeply nested document, such
+  as a description or event received from a UPnP peer, overflowed the stack.
+  Same class as GHSA-25cx-xv8x-j247.
 
 *******************************************************************************
 Version 22.2.6
