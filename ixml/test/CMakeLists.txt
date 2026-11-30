@@ -26,24 +26,22 @@ ixml_add_unit_test(test-ixml-poc-ghsa-j247-clonenode poc_ghsa_j247_clonenode.c "
 ixml_add_unit_test(test-ixml-poc-ghsa-j247-isancestor poc_ghsa_j247_isancestor.c "")
 ixml_add_unit_test(test-ixml-poc-ghsa-qp25-getelementbyid poc_ghsa_qp25_getelementbyid.c "")
 ixml_add_unit_test(test-ixml-poc-ghsa-qp25-importnode poc_ghsa_qp25_importnode.c "")
-# Tests that use small_stack.h run the call under test in a thread.
-foreach(qp25 getelementbyid importnode)
-	if(UPNP_BUILD_SHARED)
-		target_link_libraries(test-ixml-poc-ghsa-qp25-${qp25}-shared
-			PRIVATE Threads::Shared)
-		# The PATH set by ixml_add_unit_test() lacks the pthreads DLL.
-		if(MSVC OR MSYS OR MINGW OR CYGWIN)
-			UPNP_Find_Test_Env(test-ixml-poc-ghsa-qp25-${qp25}-shared
-				TEST_ENV)
-			set_tests_properties(test-ixml-poc-ghsa-qp25-${qp25}
-				PROPERTIES ENVIRONMENT "${TEST_ENV}")
+# Tests that use small_stack.h run the call under test in a thread. Windows
+# threads need no extra library.
+if(NOT WIN32)
+	foreach(qp25 getelementbyid importnode)
+		if(UPNP_BUILD_SHARED)
+			target_link_libraries(
+				test-ixml-poc-ghsa-qp25-${qp25}-shared
+				PRIVATE Threads::Shared)
 		endif()
-	endif()
-	if(UPNP_BUILD_STATIC)
-		target_link_libraries(test-ixml-poc-ghsa-qp25-${qp25}-static
-			PRIVATE Threads::Static)
-	endif()
-endforeach()
+		if(UPNP_BUILD_STATIC)
+			target_link_libraries(
+				test-ixml-poc-ghsa-qp25-${qp25}-static
+				PRIVATE Threads::Static)
+		endif()
+	endforeach()
+endif()
 ixml_add_unit_test(test-ixml-poc-ghsa-q54q poc_ghsa_q54q.c "")
 ixml_add_unit_test(test-ixml-poc-ghsa-xr5m-siblings poc_ghsa_xr5m_siblings.c "")
 ixml_add_unit_test(test-ixml-poc-ghsa-xr5m-depth poc_ghsa_xr5m_depth.c "")
