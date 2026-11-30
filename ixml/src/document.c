@@ -56,23 +56,35 @@ void ixmlDocument_free(IXML_Document *doc)
 }
 
 /*!
- * When this function is called first time, nodeptr is the root of the subtree,
- * so it is not necessary to do two steps recursion.
+ * Sets the owner document of nodeptr, of its descendants and of its following
+ * siblings. Iterative, so a deeply nested tree cannot overflow the stack.
  *
  * Internal function called by ixmlDocument_importNode
  */
 static void ixmlDocument_setOwnerDocument(
 	/*! [in] The document node. */
 	IXML_Document *doc,
-	/*! [in] \todo documentation. */
+	/*! [in] The first node to update. */
 	IXML_Node *nodeptr)
 {
-	if (nodeptr) {
-		nodeptr->ownerDocument = doc;
-		ixmlDocument_setOwnerDocument(
-			doc, ixmlNode_getFirstChild(nodeptr));
-		ixmlDocument_setOwnerDocument(
-			doc, ixmlNode_getNextSibling(nodeptr));
+	IXML_Node *fence;
+	IXML_Node *node;
+
+	if (!nodeptr)
+		return;
+	fence = nodeptr->parentNode;
+	node = nodeptr;
+	while (node) {
+		node->ownerDocument = doc;
+		if (node->firstChild) {
+			node = node->firstChild;
+		} else {
+			while (node && node != fence && !node->nextSibling)
+				node = node->parentNode;
+			if (!node || node == fence)
+				return;
+			node = node->nextSibling;
+		}
 	}
 }
 
@@ -506,47 +518,33 @@ IXML_NodeList *ixmlDocument_getElementsByTagNameNS(IXML_Document *doc,
 IXML_Element *ixmlDocument_getElementById(
 	IXML_Document *doc, const DOMString tagName)
 {
-	IXML_Element *rtElement = NULL;
-	IXML_Node *nodeptr = (IXML_Node *)doc;
+	IXML_Node *fence;
+	IXML_Node *node = (IXML_Node *)doc;
 	const char *name;
 
-	if (!nodeptr || !tagName) {
-		return rtElement;
+	if (!node || !tagName) {
+		return NULL;
 	}
-
-	if (ixmlNode_getNodeType(nodeptr) == eELEMENT_NODE) {
-		name = ixmlNode_getNodeName(nodeptr);
-		if (!name) {
-			return rtElement;
-		}
-
-		if (strcmp(tagName, name) == 0) {
-			rtElement = (IXML_Element *)nodeptr;
-			return rtElement;
-		} else {
-			rtElement = ixmlDocument_getElementById(
-				(IXML_Document *)ixmlNode_getFirstChild(
-					nodeptr),
-				tagName);
-			if (!rtElement) {
-				rtElement = ixmlDocument_getElementById(
-					(IXML_Document *)
-						ixmlNode_getNextSibling(
-							nodeptr),
-					tagName);
+	/* Iterative pre-order walk: a deeply nested document from the network
+	 * must not be able to overflow the stack. */
+	fence = node->parentNode;
+	while (node) {
+		if (ixmlNode_getNodeType(node) == eELEMENT_NODE) {
+			name = ixmlNode_getNodeName(node);
+			if (name && strcmp(tagName, name) == 0) {
+				return (IXML_Element *)node;
 			}
 		}
-	} else {
-		rtElement = ixmlDocument_getElementById(
-			(IXML_Document *)ixmlNode_getFirstChild(nodeptr),
-			tagName);
-		if (!rtElement) {
-			rtElement = ixmlDocument_getElementById(
-				(IXML_Document *)ixmlNode_getNextSibling(
-					nodeptr),
-				tagName);
+		if (node->firstChild) {
+			node = node->firstChild;
+		} else {
+			while (node && node != fence && !node->nextSibling)
+				node = node->parentNode;
+			if (!node || node == fence)
+				return NULL;
+			node = node->nextSibling;
 		}
 	}
 
-	return rtElement;
+	return NULL;
 }
