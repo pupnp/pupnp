@@ -31,6 +31,13 @@ foreach(qp25 getelementbyid importnode)
 	if(UPNP_BUILD_SHARED)
 		target_link_libraries(test-ixml-poc-ghsa-qp25-${qp25}-shared
 			PRIVATE Threads::Shared)
+		# The PATH set by ixml_add_unit_test() lacks the pthreads DLL.
+		if(MSVC OR MSYS OR MINGW OR CYGWIN)
+			UPNP_Find_Test_Env(test-ixml-poc-ghsa-qp25-${qp25}-shared
+				TEST_ENV)
+			set_tests_properties(test-ixml-poc-ghsa-qp25-${qp25}
+				PROPERTIES ENVIRONMENT "${TEST_ENV}")
+		endif()
 	endif()
 	if(UPNP_BUILD_STATIC)
 		target_link_libraries(test-ixml-poc-ghsa-qp25-${qp25}-static
