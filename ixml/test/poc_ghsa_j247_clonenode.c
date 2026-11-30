@@ -3,14 +3,26 @@
  * ixmlNode_cloneNodeTreeRecursive() in ixml/src/node.c recurses on firstChild
  * and nextSibling without a depth limit.  A deeply nested document triggers a
  * stack overflow when ixmlNode_cloneNode() is called with deep=1.  The fix
- * must replace the recursion with an iterative traversal. */
+ * must replace the recursion with an iterative traversal. The call under test
+ * runs on a small stack (small_stack.h), where 100 000 levels overflow any
+ * recursive version. */
 
 #include "ixml.h"
+#include "small_stack.h"
 
 #include <stdlib.h>
 #include <string.h>
 
-#define NESTING_DEPTH 10000
+#define NESTING_DEPTH 100000
+
+static void *clone(void *doc)
+{
+	/* Deep clone recurses into ixmlNode_cloneNodeTreeRecursive for each
+	 * level of the element tree. */
+	IXML_Node *copy = ixmlNode_cloneNode(doc, 1);
+	ixmlDocument_free((IXML_Document *)copy);
+	return NULL;
+}
 
 int main(void);
 
@@ -37,11 +49,8 @@ int main(void)
 	if (rc != IXML_SUCCESS || !doc)
 		return 1;
 
-	/* Deep clone recurses into ixmlNode_cloneNodeTreeRecursive for each
-	 * level of the 10 000-deep element tree. */
-	IXML_Node *clone = ixmlNode_cloneNode((IXML_Node *)doc, 1);
-	ixmlDocument_free((IXML_Document *)clone);
+	rc = run_on_small_stack(clone, doc);
 
 	ixmlDocument_free(doc);
-	return 0;
+	return rc != 0;
 }

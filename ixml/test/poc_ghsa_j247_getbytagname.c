@@ -3,14 +3,26 @@
  * ixmlNode_getElementsByTagNameRecursive() in ixml/src/node.c recurses on
  * firstChild and nextSibling without a depth limit.  A deeply nested document
  * triggers a stack overflow when ixmlDocument_getElementsByTagName() is
- * called.  The fix must replace the recursion with an iterative traversal. */
+ * called.  The fix must replace the recursion with an iterative traversal. The
+ * call under test runs on a small stack (small_stack.h), where 100 000 levels
+ * overflow any recursive version. */
 
 #include "ixml.h"
+#include "small_stack.h"
 
 #include <stdlib.h>
 #include <string.h>
 
-#define NESTING_DEPTH 10000
+#define NESTING_DEPTH 100000
+
+static void *lookup(void *doc)
+{
+	/* No match forces a full traversal of the whole tree. */
+	IXML_NodeList *list =
+		ixmlDocument_getElementsByTagName(doc, "nonexistent");
+	ixmlNodeList_free(list);
+	return NULL;
+}
 
 int main(void);
 
@@ -37,11 +49,8 @@ int main(void)
 	if (rc != IXML_SUCCESS || !doc)
 		return 1;
 
-	/* No match forces a full traversal of the 10 000-deep tree. */
-	IXML_NodeList *list =
-		ixmlDocument_getElementsByTagName(doc, "nonexistent");
-	ixmlNodeList_free(list);
+	rc = run_on_small_stack(lookup, doc);
 
 	ixmlDocument_free(doc);
-	return 0;
+	return rc != 0;
 }

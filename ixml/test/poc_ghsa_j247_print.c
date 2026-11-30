@@ -3,17 +3,26 @@
  * ixmlPrintDomTreeRecursive() in ixml/src/ixml.c recurses on firstChild and
  * nextSibling without a depth limit.  A deeply nested document triggers a
  * stack overflow when serialised via ixmlPrintDocument() or ixmlPrintNode().
- * The fix must replace the recursion with an iterative traversal. */
+ * The fix must replace the recursion with an iterative traversal. The call
+ * under test runs on a small stack (small_stack.h), where 100 000 levels
+ * overflow any recursive version. */
 
 #include "ixml.h"
+#include "small_stack.h"
 
 #include <stdlib.h>
 #include <string.h>
 
-/* 10 000 levels is enough to crash the old recursive implementation on
- * devices with a small thread stack, and completes in well under a second
- * with the iterative replacement. */
-#define NESTING_DEPTH 10000
+#define NESTING_DEPTH 100000
+
+static void *print(void *doc)
+{
+	/* ixmlPrintDocument calls ixmlPrintDomTree -> ixmlPrintDomTreeRecursive
+	 */
+	DOMString s = ixmlPrintDocument(doc);
+	ixmlFreeDOMString(s);
+	return NULL;
+}
 
 int main(void);
 
@@ -40,11 +49,8 @@ int main(void)
 	if (rc != IXML_SUCCESS || !doc)
 		return 1;
 
-	/* ixmlPrintDocument calls ixmlPrintDomTree -> ixmlPrintDomTreeRecursive
-	 */
-	DOMString s = ixmlPrintDocument(doc);
-	ixmlFreeDOMString(s);
+	rc = run_on_small_stack(print, doc);
 
 	ixmlDocument_free(doc);
-	return 0;
+	return rc != 0;
 }

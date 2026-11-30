@@ -29,15 +29,15 @@ ixml_add_unit_test(test-ixml-poc-ghsa-qp25-importnode poc_ghsa_qp25_importnode.c
 # Tests that use small_stack.h run the call under test in a thread. Windows
 # threads need no extra library.
 if(NOT WIN32)
-	foreach(qp25 getelementbyid importnode)
+	foreach(t j247-print j247-getbytagname j247-getbytagnamens
+		j247-clonenode j247-isancestor qp25-getelementbyid
+		qp25-importnode)
 		if(UPNP_BUILD_SHARED)
-			target_link_libraries(
-				test-ixml-poc-ghsa-qp25-${qp25}-shared
+			target_link_libraries(test-ixml-poc-ghsa-${t}-shared
 				PRIVATE Threads::Shared)
 		endif()
 		if(UPNP_BUILD_STATIC)
-			target_link_libraries(
-				test-ixml-poc-ghsa-qp25-${qp25}-static
+			target_link_libraries(test-ixml-poc-ghsa-${t}-static
 				PRIVATE Threads::Static)
 		endif()
 	endforeach()
