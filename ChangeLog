@@ -7,6 +7,8 @@ Version 22.2.7
   every child and sibling without a limit, so a deeply nested document, such
   as a description or event received from a UPnP peer, overflowed the stack.
   Same class as GHSA-25cx-xv8x-j247.
+- PR #702: Run the GHSA-25cx-xv8x-j247 tests on a small stack. With
+  10 000 levels on the default stack they passed even without the fix.
 
 *******************************************************************************
 Version 22.2.6
