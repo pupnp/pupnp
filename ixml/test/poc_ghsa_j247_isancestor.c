@@ -4,16 +4,35 @@
  * nextSibling without a depth limit.  It is called by ixmlNode_appendChild()
  * (and insertBefore/replaceChild) to detect hierarchy cycles.  Attempting to
  * append the root element under one of its own leaf descendants triggers a
- * full recursive descent of the 10 000-deep tree before the cycle is
+ * full recursive descent of the 100 000-deep tree before the cycle is
  * detected, causing a stack overflow.  The fix must replace the recursion
- * with an iterative traversal. */
+ * with an iterative traversal. The call under test runs on a small stack
+ * (small_stack.h), where 100 000 levels overflow any recursive version. */
 
 #include "ixml.h"
+#include "small_stack.h"
 
 #include <stdlib.h>
 #include <string.h>
 
-#define NESTING_DEPTH 10000
+#define NESTING_DEPTH 100000
+
+struct append
+{
+	IXML_Node *parent;
+	IXML_Node *child;
+};
+
+static void *append(void *arg)
+{
+	struct append *a = arg;
+
+	/* appendChild(leaf, root_elem) calls isAncestor(root_elem, leaf), which
+	 * must traverse every level before detecting the cycle.  The call
+	 * returns IXML_HIERARCHY_REQUEST_ERR; the crash is in the recursion. */
+	ixmlNode_appendChild(a->parent, a->child);
+	return NULL;
+}
 
 int main(void);
 
@@ -47,11 +66,9 @@ int main(void)
 	while ((child = ixmlNode_getFirstChild(leaf)) != NULL)
 		leaf = child;
 
-	/* appendChild(leaf, root_elem) calls isAncestor(root_elem, leaf), which
-	 * must traverse ~10 000 levels before detecting the cycle.  The call
-	 * returns IXML_HIERARCHY_REQUEST_ERR; the crash is in the recursion. */
-	ixmlNode_appendChild(leaf, root_elem);
+	struct append a = {leaf, root_elem};
+	rc = run_on_small_stack(append, &a);
 
 	ixmlDocument_free(doc);
-	return 0;
+	return rc != 0;
 }
