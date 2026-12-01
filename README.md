@@ -300,6 +300,20 @@ that builds the library using a Docker Ubuntu image.
 % cmake --build build
 ```
 
+On openSUSE, the equivalent example is:
+
+```bash
+% docker run -it --rm opensuse/tumbleweed /bin/bash
+
+% zypper refresh \
+  && zypper install -y gcc gcc-c++ make cmake pkg-config git \
+  && git clone http://github.com/pupnp/pupnp.git \
+  && cd pupnp \
+  && cmake -B build
+
+% cmake --build build
+```
+
 ### 10.2. CMake Build
 
 In Order to build everything using the cmake build system, you just need to install cmake for your platform.
