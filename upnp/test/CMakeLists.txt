@@ -574,6 +574,25 @@ endif()
 # second time (use after free, double free).  Detected by ASan.
 UPNP_Add_Unit_Test(test-upnp-ghsa-wcf8 poc_ghsa_wcf8_alias_replace.c)
 
+# GHSA-8qhc-v27r-66fp: a request checked the XML alias without the lock and
+# then took a reference to it assuming it was still installed: unregistering
+# the device in between made it increment a NULL reference count.
+UPNP_Add_Unit_Test(test-upnp-ghsa-8qhc poc_ghsa_8qhc_alias_grab.c)
+if(UPNP_BUILD_SHARED)
+	target_link_libraries(test-upnp-ghsa-8qhc PRIVATE
+		Threads::Shared
+		$<$<BOOL:${SOCKET_LIBRARY}>:${SOCKET_LIBRARY}>
+		$<$<BOOL:${NSL_LIBRARY}>:${NSL_LIBRARY}>
+	)
+endif()
+if(UPNP_BUILD_STATIC)
+	target_link_libraries(test-upnp-ghsa-8qhc-static PRIVATE
+		Threads::Static
+		$<$<BOOL:${SOCKET_LIBRARY}>:${SOCKET_LIBRARY}>
+		$<$<BOOL:${NSL_LIBRARY}>:${NSL_LIBRARY}>
+	)
+endif()
+
 # GHSA-9mqx-m85r-46wh: a NUL byte in the CALLBACK header of a SUBSCRIBE was
 # kept in the delivery URL list, whose copy for a notification was sized with
 # strlen(), so the copied URL tokens pointed past the allocation.
@@ -746,6 +765,7 @@ if(NOT UPNP_ENABLE_WEBSERVER)
 		test-upnp-gh-325
 		test-upnp-ghsa-f8r2
 		test-upnp-ghsa-wcf8
+		test-upnp-ghsa-8qhc
 		test-upnp-ghsa-9mqx
 		test-upnp-webserver-alias-leak
 		test-upnp-webserver-settings-race
