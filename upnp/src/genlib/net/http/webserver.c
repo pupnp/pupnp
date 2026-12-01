@@ -396,17 +396,30 @@ static UPNP_INLINE int is_valid_alias(
 
 /*!
  * \brief Copy the contents of the global XML document into the local output
- * parameter.
+ * parameter and take a reference to it.
+ *
+ * The application can uninstall or replace the alias at any time (device
+ * unregistration or registration), so it is checked under the same lock
+ * that takes the reference.
+ *
+ * \return 1 if a reference was taken, 0 if no alias is installed (\b alias
+ * is then left unchanged).
  */
-static void alias_grab(
+static int alias_grab(
 	/*! [out] XML alias object. */
 	struct xml_alias_t *alias)
 {
+	int grabbed = 0;
+
 	ithread_mutex_lock(&gWebMutex);
-	assert(is_valid_alias(&gAliasDoc));
-	memcpy(alias, &gAliasDoc, sizeof(struct xml_alias_t));
-	*alias->ct = *alias->ct + 1;
+	if (is_valid_alias(&gAliasDoc)) {
+		memcpy(alias, &gAliasDoc, sizeof(struct xml_alias_t));
+		*alias->ct = *alias->ct + 1;
+		grabbed = 1;
+	}
 	ithread_mutex_unlock(&gWebMutex);
+
+	return grabbed;
 }
 
 /*!
@@ -502,7 +515,7 @@ static struct xml_alias_t g_ut_alias;
 
 UPNP_EXPORT_SPEC void web_server_ut_grab_alias(void)
 {
-	alias_grab(&g_ut_alias);
+	(void)alias_grab(&g_ut_alias);
 }
 
 UPNP_EXPORT_SPEC void web_server_ut_release_alias(void)
@@ -1356,9 +1369,9 @@ static int process_request(
 			goto error_handler;
 		}
 	} else {
-		/* try using alias */
-		if (is_valid_alias(&gAliasDoc)) {
-			alias_grab(alias);
+		/* try using alias; it is checked under the lock, the
+		 * application may have just uninstalled it. */
+		if (alias_grab(alias)) {
 			alias_grabbed = 1;
 			using_alias = get_alias(request_doc, alias, finfo);
 			if (using_alias == 1) {
