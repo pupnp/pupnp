@@ -306,3 +306,25 @@ if (NOT WIN32 AND UPNP_BUILD_STATIC AND UPNP_ENABLE_CLIENT_API AND UPNP_ENABLE_S
 	set_tests_properties(${GTEST_test_ctrlpt_getvar_async_static}
 		PROPERTIES RESOURCE_LOCK upnp_stack)
 endif()
+
+# regression: GHSA-q58m-892c-pppg — device GENA subscription IDs must be
+# random UUIDs, they are the only credential for renewing or cancelling a
+# subscription; the requests are sent over POSIX sockets.
+if (NOT WIN32 AND UPNP_BUILD_STATIC AND UPNP_ENABLE_DEVICE_API AND UPNP_ENABLE_GENA AND UPNP_ENABLE_WEBSERVER)
+	add_executable(test_gena_device_sid-static test_gena_device_sid.cpp)
+	target_link_libraries(test_gena_device_sid-static PRIVATE upnp_static GTest::gtest)
+	if(HAVE_MACRO_PREFIX_MAP)
+		target_compile_options(test_gena_device_sid-static
+			PRIVATE -fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=
+		)
+	endif()
+	gtest_add_tests(
+		TARGET test_gena_device_sid-static
+		TEST_PREFIX test-upnp-
+		TEST_SUFFIX -static
+		TEST_LIST GTEST_test_gena_device_sid_static
+	)
+	# This test starts the UPnP stack, see UPNP_Add_Unit_Test.
+	set_tests_properties(${GTEST_test_gena_device_sid_static}
+		PROPERTIES RESOURCE_LOCK upnp_stack)
+endif()
