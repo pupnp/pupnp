@@ -25,6 +25,10 @@ Version 22.3.0
   UpnpGetServiceVarStatusAsync(). Every call leaked the value sent by the
   device, up to UpnpSetMaxContentLength() bytes.
 
+- PR #703: Fix the CI failures after the 22.3.0 security fixes. The
+  ixml_membuf buffer now grows geometrically, so printing a large
+  document is no longer quadratic when realloc() copies the block.
+
 
 *******************************************************************************
 Version 22.2.7
