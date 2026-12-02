@@ -86,8 +86,8 @@ static const char desc[] =
 
 static const char *g_ip;
 static unsigned short g_port;
-static volatile int g_stop;
-static volatile long g_requests;
+static _Atomic int g_stop;
+static _Atomic long g_requests;
 
 static int device_callback(Upnp_EventType type, void *event, void *cookie)
 {
