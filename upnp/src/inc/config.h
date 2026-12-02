@@ -444,6 +444,18 @@
 /* @} */
 
 /*!
+ * \name GENA_MAX_DELIVERY_URLS
+ *
+ * The {\tt GENA_MAX_DELIVERY_URLS} specifies how many delivery URLs of the
+ * CALLBACK header of a subscription are kept. Any further URL is ignored:
+ * each one may be tried for every event, with the timeouts above.
+ *
+ * @{
+ */
+#define GENA_MAX_DELIVERY_URLS 8
+/* @} */
+
+/*!
  * \name Module Exclusion
  *
  * Depending on the requirements, the user can selectively discard any of

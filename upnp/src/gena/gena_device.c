@@ -1198,6 +1198,10 @@ static int create_url_list(
 				(temp.hostport.IPaddress.ss_family !=
 					(sa_family_t)AF_UNSPEC)) {
 				URLcount++;
+				/* Each URL may be tried for every event: keep
+				 * only the first ones. */
+				if (URLcount == GENA_MAX_DELIVERY_URLS)
+					break;
 			} else {
 				if (return_code == UPNP_E_OUTOF_MEMORY) {
 					return return_code;
