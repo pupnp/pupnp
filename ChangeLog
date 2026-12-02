@@ -2,6 +2,24 @@
 Version 22.3.1
 *******************************************************************************
 
+- PR #704: Limit the delivery URLs a GENA notification tries. A subscriber
+  could list hundreds of unreachable delivery URLs in its CALLBACK header,
+  each tried with its own timeouts for every event. Only the first 8 are
+  kept (GENA_MAX_DELIVERY_URLS), and a notification tries no further URL
+  after 30 s (GENA_NOTIFICATION_TOTAL_TIMEOUT). Reported as
+  GHSA-wxg8-23wg-mr8j.
+
+- PR #705: Make device GENA subscription IDs random version 4 UUIDs. They
+  were version 1 UUIDs sharing one clock sequence and node, so a subscriber
+  could derive another one's SID and cancel or renew its subscription.
+  Reported as GHSA-q58m-892c-pppg.
+
+- PR #706: Stop the GHSA-323w socket test reader once all data arrived. It
+  hung on macOS waiting for an EOF that recv() never returned.
+
+- PR #707: Grow membuffer geometrically, as ixml_membuf does since PR #703,
+  so building a message by small appends is no longer quadratic when
+  realloc() copies the block.
 
 
 *******************************************************************************
