@@ -2,6 +2,28 @@
 Version 22.3.0
 *******************************************************************************
 
+- GHSA-8qhc-v27r-66fp: Check the XML alias under the lock that takes its
+  reference. A request outside a virtual directory checked the alias without
+  the lock, so a root device unregistered or registered again in between made
+  the web server increment a NULL reference count and crash. The
+  GHSA-wcf8-pjfj-w9wv fix (22.2.2) made that window common.
+
+- GHSA-rrvq-43fw-cpw7: Keep virtual directory requests within the HTTP
+  limits. A POST body to a virtual directory was kept in memory whole with no
+  size limit and read with no timeout, and the optional virtual directory
+  callbacks were called without checking that the application had set them,
+  so a GET with a Range header to a directory without a seek callback crashed
+  the device. A POST body larger than UpnpSetMaxContentLength() now gets 413,
+  a stalled POST is dropped after 30 s, a POST without the open, write or
+  close callback gets 405, a GET or HEAD without get_info, open, read or close
+  gets 404, and without a seek callback the Range header is ignored.
+  NOTE: this changes the default behaviour. A POST to a virtual directory is
+  now limited to 64000 bytes by default; an application that accepts larger
+  uploads must raise the limit with UpnpSetMaxContentLength().
+
+- GHSA-74cf-x2mr-g9vm: Free the state variable value after
+  UpnpGetServiceVarStatusAsync(). Every call leaked the value sent by the
+  device, up to UpnpSetMaxContentLength() bytes.
 
 
 *******************************************************************************
