@@ -1112,6 +1112,11 @@ UPNP_EXPORT_SPEC int UpnpUnRegisterClient(
  * \note This limit applies to the entity only. The HTTP header block is
  * bounded separately by \b UpnpSetMaxHeaderSize.
  *
+ * \note Since 22.3.0 the limit also applies to the body of a POST to a
+ * virtual directory: a larger body is refused with 413 before the open
+ * callback is called. Applications that accept larger uploads must raise
+ * the limit.
+ *
  * \sa UpnpSetMaxHeaderSize
  *
  * \return An integer representing one of the following:
@@ -2778,6 +2783,9 @@ typedef int (*VDCallback_Read)(
  * \brief Sets the read callback function to be used to access a virtual
  * directory.
  *
+ * Without the get info, open, read and close callbacks, a GET or HEAD to a
+ * virtual directory is answered with 404.
+ *
  *  \return An integer representing one of the following:
  *       \li \c UPNP_E_SUCCESS: The operation completed successfully.
  *       \li \c UPNP_E_INVALID_ARGUMENT: \b callback is not a valid pointer.
@@ -2802,6 +2810,9 @@ typedef int (*VDCallback_Write)(
 /*!
  * \brief Sets the write callback function to be used to access a virtual
  * directory.
+ *
+ * The callback is optional: without it, a POST to a virtual directory is
+ * refused with 405.
  *
  * \return An integer representing one of the following:
  *       \li \c UPNP_E_SUCCESS: The operation completed successfully.
@@ -2833,6 +2844,9 @@ typedef int (*VDCallback_Seek)(
 /*!
  * \brief Sets the seek callback function to be used to access a virtual
  * directory.
+ *
+ * The callback is optional: without it, the Range header of a request is
+ * ignored and the whole file is sent.
  *
  *  \return An integer representing one of the following:
  *       \li \c UPNP_E_SUCCESS: The operation completed successfully.
