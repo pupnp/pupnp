@@ -1386,6 +1386,16 @@ static int process_request(
 	}
 	if (using_virtual_dir) {
 		if (req->method != HTTPMETHOD_POST) {
+			/* The callbacks are optional: a virtual directory
+			 * without the ones needed to read a file serves none.
+			 */
+			if (!virtualDirCallback.get_info ||
+				!virtualDirCallback.open ||
+				!virtualDirCallback.read ||
+				!virtualDirCallback.close) {
+				err_code = HTTP_NOT_FOUND;
+				goto error_handler;
+			}
 			if ((code = ExtraHTTPHeaders(req,
 				     (UpnpListHead *)
 					     UpnpFileInfo_get_ExtraHeadersList(
@@ -1540,6 +1550,16 @@ static int process_request(
 	if (code != HTTP_OK) {
 		err_code = code;
 		goto error_handler;
+	}
+	/* A range of a virtual file needs the optional seek callback; without
+	 * it the range is ignored and the whole file is sent, as RFC 9110
+	 * allows. */
+	if (using_virtual_dir && RespInstr->IsRangeActive &&
+		!virtualDirCallback.seek) {
+		RespInstr->IsRangeActive = 0;
+		RespInstr->RangeOffset = 0;
+		RespInstr->RangeHeader[0] = '\0';
+		RespInstr->ReadSendSize = UpnpFileInfo_get_FileLength(finfo);
 	}
 	if (req->method == HTTPMETHOD_POST) {
 		*rtype = RESP_POST;
@@ -1749,7 +1769,7 @@ static int http_RecvPostMessage(
 {
 	size_t Data_Buf_Size = 1024;
 	char Buf[1024];
-	int Timeout = -1;
+	int Timeout;
 	FILE *Fp;
 	parse_status_t status = PARSE_OK;
 	int ok_on_close = 0;
@@ -1757,14 +1777,47 @@ static int http_RecvPostMessage(
 	int num_read = 0;
 	int ret_code = HTTP_OK;
 
-	/* Only a virtual file can receive a POST. */
+	/* Only a virtual file can receive a POST, and only if the application
+	 * registered a write callback: it is optional. */
 	if (!Instr || !Instr->IsVirtualFile)
 		return HTTP_NOT_FOUND;
+	if (!virtualDirCallback.open || !virtualDirCallback.write ||
+		!virtualDirCallback.close)
+		return HTTP_METHOD_NOT_ALLOWED;
+	/* Learn how the body is framed before the file is opened, so that a
+	 * body announced larger than UpnpSetMaxContentLength() is refused
+	 * before any of it is buffered, as http_RecvMessage() does for every
+	 * other request. A chunked body is checked by the parser as its chunks
+	 * arrive. */
+	parser->position = POS_ENTITY;
+	status = parser_parse_entity(parser);
+	if (status != PARSE_SUCCESS && status != PARSE_CONTINUE_1 &&
+		status != PARSE_INCOMPLETE &&
+		status != PARSE_INCOMPLETE_ENTITY) {
+		return parser->http_error_code == HTTP_REQ_ENTITY_TOO_LARGE
+			       ? HTTP_REQ_ENTITY_TOO_LARGE
+			       : HTTP_BAD_REQUEST;
+	}
+	if (g_maxContentLength > 0 &&
+		parser->ent_position == ENTREAD_USING_CLEN &&
+		(size_t)parser->content_length > g_maxContentLength) {
+		UpnpPrintf(UPNP_ERROR,
+			HTTP,
+			__FILE__,
+			__LINE__,
+			"POST body of %u bytes exceeds the %lu byte limit; "
+			"rejecting with %d. Raise it with "
+			"UpnpSetMaxContentLength() if larger uploads are "
+			"expected.\n",
+			parser->content_length,
+			(unsigned long)g_maxContentLength,
+			HTTP_REQ_ENTITY_TOO_LARGE);
+		return HTTP_REQ_ENTITY_TOO_LARGE;
+	}
 	Fp = (virtualDirCallback.open)(
 		filename, UPNP_WRITE, Instr->Cookie, Instr->RequestCookie);
 	if (Fp == NULL)
 		return HTTP_INTERNAL_SERVER_ERROR;
-	parser->position = POS_ENTITY;
 	do {
 		/* first parse what has already been gotten */
 		if (parser->position != POS_COMPLETE)
@@ -1783,6 +1836,10 @@ static int http_RecvPostMessage(
 		while (entity_offset + Data_Buf_Size >
 				parser->msg.entity.length &&
 			parser->position != POS_COMPLETE) {
+			/* A client that stops sending must not hold this
+			 * worker forever: give up after HTTP_DEFAULT_TIMEOUT
+			 * seconds without data. */
+			Timeout = HTTP_DEFAULT_TIMEOUT;
 			num_read = sock_read(info, Buf, sizeof(Buf), &Timeout);
 			if (num_read > 0) {
 				/* append data to buffer */
