@@ -142,6 +142,27 @@ if (NOT WIN32 AND UPNP_BUILD_STATIC)
 	)
 endif()
 
+# membuffer_set_size() must grow the buffer geometrically; membuffer_* are
+# internal symbols (hidden in the shared library), so static only.
+if (NOT WIN32 AND UPNP_BUILD_STATIC)
+	add_executable(test_membuffer-static test_membuffer.cpp)
+	target_link_libraries(test_membuffer-static PRIVATE upnp_static GTest::gtest)
+	target_include_directories(test_membuffer-static PRIVATE
+		${CMAKE_CURRENT_SOURCE_DIR}/../upnp/src/inc/
+		${CMAKE_CURRENT_SOURCE_DIR}/../upnp/src/threadutil/
+	)
+	if(HAVE_MACRO_PREFIX_MAP)
+		target_compile_options(test_membuffer-static
+			PRIVATE -fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=
+		)
+	endif()
+	gtest_add_tests(
+		TARGET test_membuffer-static
+		TEST_PREFIX test-upnp-
+		TEST_SUFFIX -static
+	)
+endif()
+
 # regression test for issue #394 — http_RecvMessage must reject oversized POST
 # bodies before buffering them; accesses internal symbols so static only.
 if (NOT WIN32 AND UPNP_BUILD_STATIC)
