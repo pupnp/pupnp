@@ -694,6 +694,23 @@ if(UPNP_BUILD_STATIC)
 	)
 endif()
 
+# GHSA-rrvq-43fw-cpw7: a POST to a virtual directory was read with no size
+# limit and no timeout, and the optional virtual directory callbacks (write,
+# read, seek...) were called without checking they were set.
+UPNP_Add_Unit_Test(test-upnp-ghsa-rrvq poc_ghsa_rrvq_vdir_limits.c)
+if(UPNP_BUILD_SHARED)
+	target_link_libraries(test-upnp-ghsa-rrvq PRIVATE
+		$<$<BOOL:${SOCKET_LIBRARY}>:${SOCKET_LIBRARY}>
+		$<$<BOOL:${NSL_LIBRARY}>:${NSL_LIBRARY}>
+	)
+endif()
+if(UPNP_BUILD_STATIC)
+	target_link_libraries(test-upnp-ghsa-rrvq-static PRIVATE
+		$<$<BOOL:${SOCKET_LIBRARY}>:${SOCKET_LIBRARY}>
+		$<$<BOOL:${NSL_LIBRARY}>:${NSL_LIBRARY}>
+	)
+endif()
+
 # GHSA-7mx2-6v7x-xhv7: a QueryStateVariable SOAP request with a text or
 # CDATA node where <varName> is expected made check_soap_request() pass a
 # NULL local name to strcmp(), crashing the process.
@@ -772,6 +789,7 @@ if(NOT UPNP_ENABLE_WEBSERVER)
 		test-upnp-webserver-range
 		test-upnp-webserver-alias-range
 		test-upnp-webserver-post
+		test-upnp-ghsa-rrvq
 		test-upnp-ghsa-xhv7
 		test-upnp-soap-query-var-error
 		test-upnp-http-headers
