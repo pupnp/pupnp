@@ -36,6 +36,7 @@
  * \file
  */
 
+#include "UpnpGlobal.h"
 #include "httpparser.h"
 #include "sock.h"
 
@@ -68,5 +69,9 @@ void gena_process_unsubscribe_request(
 	SOCKINFO *info,
 	/*! [in] UNSUBSCRIBE request from the control point. */
 	http_message_t *request);
+
+/* Unit-test hook: sets the time after which a notification tries no
+ * further delivery URL (GENA_NOTIFICATION_TOTAL_TIMEOUT by default). */
+UPNP_EXPORT_SPEC void gena_ut_set_notify_deadline(int seconds);
 
 #endif /* GENA_DEVICE_H */
