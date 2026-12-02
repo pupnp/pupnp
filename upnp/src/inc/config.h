@@ -425,6 +425,25 @@
 /* @} */
 
 /*!
+ * \name GENA_NOTIFICATION_TOTAL_TIMEOUT
+ *
+ * The {\tt GENA_NOTIFICATION_TOTAL_TIMEOUT} specifies the number of seconds
+ * after which a GENA notification stops trying further delivery URLs.
+ *
+ * A subscriber may list many delivery URLs in its CALLBACK header, and they
+ * are tried in turn until one accepts the notification, each with the
+ * timeouts above. Without an overall limit, a subscriber that lists many
+ * unreachable URLs holds a thread of the send thread pool for the sum of
+ * all their timeouts, and a few such subscribers hold all of them. Once
+ * this many seconds have been spent on one notification, no further URL is
+ * tried (the one in progress still finishes under its own timeouts).
+ *
+ * @{
+ */
+#define GENA_NOTIFICATION_TOTAL_TIMEOUT GENA_NOTIFICATION_ANSWERING_TIMEOUT
+/* @} */
+
+/*!
  * \name Module Exclusion
  *
  * Depending on the requirements, the user can selectively discard any of

@@ -299,6 +299,7 @@ static int genaNotify(
 	uri_type *url;
 	http_parser_t response;
 	int return_code = -1;
+	time_t start;
 
 	membuffer_init(&mid_msg);
 	if (http_MakeMessage(&mid_msg,
@@ -315,8 +316,22 @@ static int genaNotify(
 		membuffer_destroy(&mid_msg);
 		return UPNP_E_OUTOF_MEMORY;
 	}
-	/* send a notify to each url until one goes thru */
+	/* send a notify to each url until one goes thru, but only for so long:
+	 * the subscriber chose the urls, and this holds a send pool thread. */
+	start = time(NULL);
 	for (i = 0; i < sub->DeliveryURLs.size; i++) {
+		if (i > 0 &&
+			time(NULL) - start >= GENA_NOTIFICATION_TOTAL_TIMEOUT) {
+			UpnpPrintf(UPNP_INFO,
+				GENA,
+				__FILE__,
+				__LINE__,
+				"gena notify: no delivery url answered within "
+				"%d s; %lu url(s) not tried\n",
+				GENA_NOTIFICATION_TOTAL_TIMEOUT,
+				(unsigned long)(sub->DeliveryURLs.size - i));
+			break;
+		}
 		url = &sub->DeliveryURLs.parsedURLs[i];
 		return_code = notify_send_and_recv(
 			url, &mid_msg, propertySet, &response);
