@@ -239,6 +239,26 @@ endif()
 find_library(SOCKET_LIBRARY NAMES socket)
 find_library(NSL_LIBRARY NAMES nsl)
 
+# A notification tried every delivery URL of a subscription with no limit on
+# their number or on the total time (reported as GHSA-wxg8-23wg-mr8j). Uses
+# the gena_ut_set_notify_deadline() hook. Its sockets need libsocket on
+# illumos, so the link blocks come after find_library().
+UPNP_Add_Unit_Test(test-upnp-gena-notify-limits test_gena_notify_limits.c)
+if(UPNP_BUILD_SHARED)
+	target_link_libraries(test-upnp-gena-notify-limits PRIVATE
+		Threads::Threads
+		$<$<BOOL:${SOCKET_LIBRARY}>:${SOCKET_LIBRARY}>
+		$<$<BOOL:${NSL_LIBRARY}>:${NSL_LIBRARY}>
+	)
+endif()
+if(UPNP_BUILD_STATIC)
+	target_link_libraries(test-upnp-gena-notify-limits-static PRIVATE
+		Threads::Threads
+		$<$<BOOL:${SOCKET_LIBRARY}>:${SOCKET_LIBRARY}>
+		$<$<BOOL:${NSL_LIBRARY}>:${NSL_LIBRARY}>
+	)
+endif()
+
 # UpnpInit2() must accept a loopback interface named explicitly. getifaddrs()
 # is in libsocket on illumos, so the link blocks come after find_library().
 UPNP_Add_Unit_Test(test-upnp-init-loopback test_init_loopback.c)
@@ -777,6 +797,7 @@ if(NOT UPNP_ENABLE_WEBSERVER)
 		test-upnp-gena-subscribe-dos
 		test-upnp-gena-callback-hostname
 		test-upnp-gena-notify-sid
+		test-upnp-gena-notify-limits
 		test-upnp-webserver-backslash
 		test-upnp-gh-153
 		test-upnp-gh-325

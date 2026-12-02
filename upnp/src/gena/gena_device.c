@@ -273,6 +273,15 @@ static UPNP_INLINE int notify_send_and_recv(
 	return UPNP_E_SUCCESS;
 }
 
+/*! Seconds after which a notification tries no further delivery URL; only
+ * the unit tests change it, see gena_ut_set_notify_deadline(). */
+static int gNotifyDeadline = GENA_NOTIFICATION_TOTAL_TIMEOUT;
+
+UPNP_EXPORT_SPEC void gena_ut_set_notify_deadline(int seconds)
+{
+	gNotifyDeadline = seconds;
+}
+
 /*!
  * \brief Function to Notify a particular subscription of a particular event.
  *
@@ -320,15 +329,14 @@ static int genaNotify(
 	 * the subscriber chose the urls, and this holds a send pool thread. */
 	start = time(NULL);
 	for (i = 0; i < sub->DeliveryURLs.size; i++) {
-		if (i > 0 &&
-			time(NULL) - start >= GENA_NOTIFICATION_TOTAL_TIMEOUT) {
+		if (i > 0 && time(NULL) - start >= gNotifyDeadline) {
 			UpnpPrintf(UPNP_INFO,
 				GENA,
 				__FILE__,
 				__LINE__,
 				"gena notify: no delivery url answered within "
 				"%d s; %lu url(s) not tried\n",
-				GENA_NOTIFICATION_TOTAL_TIMEOUT,
+				gNotifyDeadline,
 				(unsigned long)(sub->DeliveryURLs.size - i));
 			break;
 		}
