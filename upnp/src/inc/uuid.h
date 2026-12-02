@@ -47,6 +47,18 @@ int uuid_create(
 	uuid_upnp *id);
 
 /*!
+ * \brief Generate a random (version 4) UUID.
+ *
+ * Unlike uuid_create(), the result cannot be guessed from other UUIDs, so it
+ * can serve as a credential.
+ *
+ * \return 1 on success, 0 if no random bytes could be obtained.
+ */
+int uuid_create_random(
+	/*! . */
+	uuid_upnp *id);
+
+/*!
  * \brief Out will be xxxx-xx-xx-xx-xxxxxx format.
  */
 void upnp_uuid_unpack(

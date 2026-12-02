@@ -61,4 +61,12 @@ void get_ieee_node_identifier(uuid_node_t *node);
 void get_system_time(uuid_time_t *uuid_time);
 void get_random_info(unsigned char seed[16]);
 
+/*!
+ * \brief Fills a buffer with random bytes from the operating system's
+ * cryptographically secure generator.
+ *
+ * \return 0 on success, -1 if no random bytes could be read.
+ */
+int get_random_bytes(unsigned char *buf, size_t len);
+
 #endif /* SYSDEP_H */

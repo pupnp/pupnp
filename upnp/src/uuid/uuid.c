@@ -82,6 +82,26 @@ int uuid_create(uuid_upnp *uid)
 	return 1;
 }
 
+int uuid_create_random(uuid_upnp *uid)
+{
+	unsigned char r[16];
+
+	if (get_random_bytes(r, sizeof r) != 0)
+		return 0;
+	uid->time_low = (uint32_t)r[0] << 24 | (uint32_t)r[1] << 16 |
+			(uint32_t)r[2] << 8 | (uint32_t)r[3];
+	uid->time_mid = (uint16_t)(r[4] << 8 | r[5]);
+	/* version 4 */
+	uid->time_hi_and_version =
+		(uint16_t)(((r[6] & 0x0F) << 8 | r[7]) | (4 << 12));
+	/* variant RFC 4122 */
+	uid->clock_seq_hi_and_reserved = (uint8_t)((r[8] & 0x3F) | 0x80);
+	uid->clock_seq_low = r[9];
+	memcpy(uid->node, &r[10], sizeof uid->node);
+
+	return 1;
+}
+
 void upnp_uuid_unpack(uuid_upnp *u, char *out)
 {
 #ifdef _WIN32

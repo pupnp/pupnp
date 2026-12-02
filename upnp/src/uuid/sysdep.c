@@ -30,7 +30,59 @@
 
 #include "UpnpInet.h" // IWYU pragma: keep
 
+#include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
+	#include <errno.h>
+	#include <fcntl.h>
+	#include <unistd.h>
+#endif
+
+int get_random_bytes(unsigned char *buf, size_t len)
+{
+#if defined(_WIN32)
+	/* rand_s() uses RtlGenRandom(). */
+	while (len > 0) {
+		unsigned int number;
+		size_t n = len < sizeof number ? len : sizeof number;
+
+		if (rand_s(&number) != 0)
+			return -1;
+		memcpy(buf, &number, n);
+		buf += n;
+		len -= n;
+	}
+	return 0;
+#elif defined(__APPLE__) || defined(__FreeBSD__) || defined(__NetBSD__) || \
+	defined(__OpenBSD__) || defined(__DragonFly__)
+	arc4random_buf(buf, len);
+	return 0;
+#else
+	int flags = O_RDONLY;
+	int fd;
+
+	#ifdef O_CLOEXEC
+	flags |= O_CLOEXEC;
+	#endif
+	fd = open("/dev/urandom", flags);
+	if (fd < 0)
+		return -1;
+	while (len > 0) {
+		ssize_t n = read(fd, buf, len);
+
+		if (n < 0 && errno == EINTR)
+			continue;
+		if (n <= 0) {
+			close(fd);
+			return -1;
+		}
+		buf += n;
+		len -= (size_t)n;
+	}
+	close(fd);
+	return 0;
+#endif
+}
 
 /*!
  * \brief System dependent call to get IEEE node ID.
