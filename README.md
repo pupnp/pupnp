@@ -5,7 +5,8 @@
 
 | branch         | status                                                                                              |
 | -------------- | --------------------------------------------------------------------------------------------------- |
-| main  (22.2.x) | ![main](https://github.com/pupnp/pupnp/actions/workflows/ccpp.yml/badge.svg?branch=main)            |
+| main  (22.3.x) | ![main](https://github.com/pupnp/pupnp/actions/workflows/ccpp.yml/badge.svg?branch=main)            |
+| branch-22.2.x  | [passing at release-22.2.7](https://github.com/pupnp/pupnp/actions/runs/46426279864)                |
 | branch-22.1.x  | [passing at release-22.1.10](https://github.com/pupnp/pupnp/actions/runs/40946633688)               |
 | branch-22.0.x  | ![22.0.x](https://github.com/pupnp/pupnp/actions/workflows/ccpp.yml/badge.svg?branch=branch-22.0.x) |
 | branch-2.0.x   | ![2.0.x](https://github.com/pupnp/pupnp/actions/workflows/ccpp.yml/badge.svg?branch=branch-2.0.x)   |
@@ -110,6 +111,7 @@ The Portable SDK for UPnP&trade; Devices is distributed under the BSD (Berkeley 
 
 | Release Number | Date       | History                                  |
 | -------------- | ---------- | ---------------------------------------- |
+| 22.3.0         | 2026-12-01 | [Portable UPnP SDK][Portable UPnP SDK]   |
 | 22.2.7         | 2026-11-30 | [Portable UPnP SDK][Portable UPnP SDK]   |
 | 22.2.6         | 2026-11-28 | [Portable UPnP SDK][Portable UPnP SDK]   |
 | 22.2.5         | 2026-11-26 | [Portable UPnP SDK][Portable UPnP SDK]   |
