@@ -285,3 +285,24 @@ if (NOT WIN32 AND UPNP_BUILD_STATIC AND UPNP_ENABLE_WEBSERVER)
 	set_tests_properties(${GTEST_test_device_unregister_static}
 		PROPERTIES RESOURCE_LOCK upnp_stack)
 endif()
+
+# regression: GHSA-74cf-x2mr-g9vm — UpnpGetServiceVarStatusAsync() must not
+# leak the value sent by the device; the fake device uses POSIX sockets.
+if (NOT WIN32 AND UPNP_BUILD_STATIC AND UPNP_ENABLE_CLIENT_API AND UPNP_ENABLE_SOAP)
+	add_executable(test_ctrlpt_getvar_async-static test_ctrlpt_getvar_async.cpp)
+	target_link_libraries(test_ctrlpt_getvar_async-static PRIVATE upnp_static GTest::gtest)
+	if(HAVE_MACRO_PREFIX_MAP)
+		target_compile_options(test_ctrlpt_getvar_async-static
+			PRIVATE -fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=
+		)
+	endif()
+	gtest_add_tests(
+		TARGET test_ctrlpt_getvar_async-static
+		TEST_PREFIX test-upnp-
+		TEST_SUFFIX -static
+		TEST_LIST GTEST_test_ctrlpt_getvar_async_static
+	)
+	# This test starts the UPnP stack, see UPNP_Add_Unit_Test.
+	set_tests_properties(${GTEST_test_ctrlpt_getvar_async_static}
+		PROPERTIES RESOURCE_LOCK upnp_stack)
+endif()
