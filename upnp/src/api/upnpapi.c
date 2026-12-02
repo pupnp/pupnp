@@ -4441,7 +4441,9 @@ void UpnpThreadDistribution(void *input)
 		UpnpStateVarComplete_set_ErrCode(Evt, errCode);
 		UpnpStateVarComplete_strcpy_CtrlUrl(Evt, Param->Url);
 		UpnpStateVarComplete_strcpy_StateVarName(Evt, Param->VarName);
+		/* The setter stores a copy of the value. */
 		UpnpStateVarComplete_set_CurrentVal(Evt, currentVal);
+		ixmlFreeDOMString(currentVal);
 		if (async_callback_enter(Param, &cb)) {
 			Param->Fun(UPNP_CONTROL_GET_VAR_COMPLETE,
 				Evt,
