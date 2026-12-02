@@ -93,6 +93,11 @@ TEST_F(Issue395TestSuite, sock_write_data_received_intact)
 // ctest kills it: if the test has not finished after 20 s (it normally takes
 // about 2.5 s), it prints the stage, what sock_write() returned, what the
 // reader received and what is still unread, and aborts.
+//
+// It caught the hang on macOS: the writer was done and had shut down its
+// end, the reader had received every byte and nothing was left unread, but
+// its recv() never returned the EOF. The reader now stops once it has
+// received everything that was sent instead of waiting for the EOF.
 TEST_F(Issue395TestSuite, ghsa_323w_budget_never_goes_negative)
 {
 	SOCKINFO info{};
@@ -138,23 +143,25 @@ TEST_F(Issue395TestSuite, ghsa_323w_budget_never_goes_negative)
 		fflush(stderr);
 		abort();
 	});
-	std::thread reader([this, &reader_errno, &received, &reader_done] {
-		char buf[65536];
-		std::this_thread::sleep_for(std::chrono::milliseconds(2500));
-		for (;;) {
-			ssize_t n = recv(sv[1], buf, sizeof(buf), 0);
-			if (n > 0) {
-				received += n;
-				continue;
+	std::thread reader(
+		[this, &big, &reader_errno, &received, &reader_done] {
+			char buf[65536];
+			std::this_thread::sleep_for(
+				std::chrono::milliseconds(2500));
+			while (received < static_cast<long>(big.size())) {
+				ssize_t n = recv(sv[1], buf, sizeof(buf), 0);
+				if (n > 0) {
+					received += n;
+					continue;
+				}
+				if (n < 0 && errno == EINTR)
+					continue;
+				if (n < 0)
+					reader_errno = errno;
+				break;
 			}
-			if (n < 0 && errno == EINTR)
-				continue;
-			if (n < 0)
-				reader_errno = errno;
-			break;
-		}
-		reader_done = true;
-	});
+			reader_done = true;
+		});
 	int rc = sock_write(&info, big.data(), big.size(), &timeout);
 	writer_rc = rc;
 	stage = 1;
