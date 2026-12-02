@@ -41,7 +41,9 @@
 #endif
 
 #if defined(TEST_HAVE_ASAN)
-	#include <sanitizer/allocator_interface.h>
+// Declared here: <sanitizer/allocator_interface.h> ships with clang only, but
+// the GCC and clang ASan runtimes both export the function.
+extern "C" size_t __sanitizer_get_current_allocated_bytes(void);
 #elif defined(__APPLE__)
 	#include <malloc/malloc.h>
 #elif defined(__GLIBC__)
