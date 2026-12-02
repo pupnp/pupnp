@@ -70,7 +70,11 @@ static int ixml_membuf_set_size(
 		}
 
 		diff = new_length - m->length;
-		alloc_len = MAXVAL(m->size_inc, diff) + m->capacity;
+		/* Grow at least by the current capacity, so that a buffer
+		 * built by many small appends is copied O(log n) times, not
+		 * O(n) times, when realloc() cannot grow it in place. */
+		alloc_len = MAXVAL(MAXVAL(m->size_inc, diff), m->capacity) +
+			    m->capacity;
 	} else {
 		/* decrease length */
 		assert(new_length <= m->length);
