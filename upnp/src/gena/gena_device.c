@@ -1570,10 +1570,14 @@ void gena_process_subscription_request(SOCKINFO *info, http_message_t *request)
 		sub->expireTime = 0;
 	}
 
-	/* generate SID */
-	uuid_create(&uid);
-	upnp_uuid_unpack(&uid, temp_sid);
-	rc = snprintf(sub->sid, sizeof(sub->sid), "uuid:%s", temp_sid);
+	/* generate SID: it is all a subscriber needs to renew or cancel the
+	 * subscription, so it must not be predictable from other SIDs. */
+	if (uuid_create_random(&uid)) {
+		upnp_uuid_unpack(&uid, temp_sid);
+		rc = snprintf(sub->sid, sizeof(sub->sid), "uuid:%s", temp_sid);
+	} else {
+		rc = -1;
+	}
 
 	/* respond OK */
 	if (rc < 0 || (unsigned int)rc >= sizeof(sub->sid) ||
