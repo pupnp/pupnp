@@ -53,7 +53,9 @@
  *     registered no seek callback is answered in full, the range being
  *     ignored (seek was called through a NULL pointer).
  *
- * The stalled request takes HTTP_DEFAULT_TIMEOUT (30 s) to be dropped.
+ * The idle timeout of the POST body (HTTP_DEFAULT_TIMEOUT, 30 s) is lowered
+ * to POST_TIMEOUT seconds through a unit-test hook, so that the stalled
+ * request is dropped quickly.
  *
  * Based on the test in the report by Travis Baldwin (w116tjb).
  */
@@ -78,9 +80,12 @@
 		#define MSG_NOSIGNAL 0
 	#endif
 
-	/* HTTP_DEFAULT_TIMEOUT in httpreadwrite.h (a private header). */
-	#define HTTP_TIMEOUT 30
+	/* Idle timeout of the POST body for this test, instead of
+	 * HTTP_DEFAULT_TIMEOUT (30 s). */
+	#define POST_TIMEOUT 1
 	#define MAX_CONTENT 1000
+
+extern void web_server_ut_set_post_timeout(int seconds);
 
 static int g_opened_for_write;
 static size_t g_written;
@@ -336,6 +341,8 @@ int main(void)
 		return EXIT_FAILURE;
 	}
 
+	web_server_ut_set_post_timeout(POST_TIMEOUT);
+
 	/* No write callback yet: the POST is refused, nothing is opened. */
 	status = post(ip, port, 4);
 	printf("POST without a write callback -> %d, %d open(s) for write\n",
@@ -384,7 +391,7 @@ int main(void)
 	sock = start_post(ip, port, 100, 1);
 	status = -1;
 	if (sock >= 0) {
-		status = read_status(sock, HTTP_TIMEOUT + 10);
+		status = read_status(sock, POST_TIMEOUT + 10);
 		close(sock);
 	}
 	printf("stalled POST -> %d after %ld s, %d close(s)\n",

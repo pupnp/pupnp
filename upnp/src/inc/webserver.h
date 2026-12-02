@@ -146,6 +146,9 @@ UPNP_EXPORT_SPEC void web_server_ut_grab_alias(void);
 UPNP_EXPORT_SPEC void web_server_ut_release_alias(void);
 UPNP_EXPORT_SPEC int web_server_ut_set_alias(
 	const char *name, const char *content, size_t len);
+/* regression: GHSA-rrvq-43fw-cpw7 — unit-test hook for the idle timeout of a
+ * POST body to a virtual directory */
+UPNP_EXPORT_SPEC void web_server_ut_set_post_timeout(int seconds);
 
 #ifdef __cplusplus
 } /* extern C */

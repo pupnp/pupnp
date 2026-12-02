@@ -509,6 +509,11 @@ int web_server_set_alias(const char *alias_name,
 	return UPNP_E_OUTOF_MEMORY;
 }
 
+/*! Seconds a POST body to a virtual directory may go without data before
+ * the request is dropped; only the unit tests change it, see
+ * web_server_ut_set_post_timeout(). */
+static int gPostBodyTimeout = HTTP_DEFAULT_TIMEOUT;
+
 /* regression: issue #153 — unit-test hooks to simulate an HTTP handler
  * grabbing and releasing the alias outside of web_server_callback(). */
 static struct xml_alias_t g_ut_alias;
@@ -521,6 +526,13 @@ UPNP_EXPORT_SPEC void web_server_ut_grab_alias(void)
 UPNP_EXPORT_SPEC void web_server_ut_release_alias(void)
 {
 	alias_release(&g_ut_alias);
+}
+
+/* regression: GHSA-rrvq-43fw-cpw7 — unit-test hook so that the test of a
+ * stalled POST does not have to wait HTTP_DEFAULT_TIMEOUT seconds. */
+UPNP_EXPORT_SPEC void web_server_ut_set_post_timeout(int seconds)
+{
+	gPostBodyTimeout = seconds;
 }
 
 UPNP_EXPORT_SPEC int web_server_ut_set_alias(
@@ -1837,9 +1849,9 @@ static int http_RecvPostMessage(
 				parser->msg.entity.length &&
 			parser->position != POS_COMPLETE) {
 			/* A client that stops sending must not hold this
-			 * worker forever: give up after HTTP_DEFAULT_TIMEOUT
-			 * seconds without data. */
-			Timeout = HTTP_DEFAULT_TIMEOUT;
+			 * worker forever: give up after gPostBodyTimeout
+			 * (HTTP_DEFAULT_TIMEOUT) seconds without data. */
+			Timeout = gPostBodyTimeout;
 			num_read = sock_read(info, Buf, sizeof(Buf), &Timeout);
 			if (num_read > 0) {
 				/* append data to buffer */
