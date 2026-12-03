@@ -24,6 +24,8 @@ Version 22.3.1
 - PR #708: Add an openSUSE example to the build prerequisites in the
   README, next to the Docker Ubuntu one.
 
+- PR #709: Clone over HTTPS in the README build examples.
+
 
 *******************************************************************************
 Version 22.3.0
