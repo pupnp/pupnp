@@ -21,6 +21,9 @@ Version 22.3.1
   so building a message by small appends is no longer quadratic when
   realloc() copies the block.
 
+- PR #708: Add an openSUSE example to the build prerequisites in the
+  README, next to the Docker Ubuntu one.
+
 
 *******************************************************************************
 Version 22.3.0
