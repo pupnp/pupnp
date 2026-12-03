@@ -295,7 +295,7 @@ that builds the library using a Docker Ubuntu image.
 
 % apt update \
   && apt install -y build-essential cmake pkg-config git \
-  && git clone http://github.com/pupnp/pupnp.git \
+  && git clone https://github.com/pupnp/pupnp.git \
   && cd pupnp \
   && cmake -B build
 
@@ -309,7 +309,7 @@ On openSUSE, the equivalent example is:
 
 % zypper refresh \
   && zypper install -y gcc gcc-c++ make cmake pkg-config git \
-  && git clone http://github.com/pupnp/pupnp.git \
+  && git clone https://github.com/pupnp/pupnp.git \
   && cd pupnp \
   && cmake -B build
 
