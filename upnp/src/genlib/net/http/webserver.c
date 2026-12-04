@@ -1115,7 +1115,15 @@ static int CheckOtherHTTPHeaders(
 			switch (Http_Header_Names[index].id) {
 			case HDR_TE: {
 				/* Request */
-				RespInstr->IsChunkActive = 1;
+				/* Chunked encoding is only supported by
+				 * HTTP 1.1 clients: an earlier requester
+				 * reads the chunk headers as part of the
+				 * body (RFC 9112, 6.1). */
+				if ((Req->major_version > 1) ||
+					(Req->major_version == 1 &&
+						Req->minor_version >= 1)) {
+					RespInstr->IsChunkActive = 1;
+				}
 
 				if (strlen(TmpBuf) > strlen("gzip")) {
 					/* means client will accept trailer. */
