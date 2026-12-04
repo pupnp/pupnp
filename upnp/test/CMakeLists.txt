@@ -698,6 +698,22 @@ if(UPNP_BUILD_STATIC)
 	)
 endif()
 
+# A TE header in an HTTP/1.0 request made the web server answer with
+# "Transfer-Encoding: chunked", which that requester cannot parse.
+UPNP_Add_Unit_Test(test-upnp-webserver-te-http10 test_webserver_te_http10.c)
+if(UPNP_BUILD_SHARED)
+	target_link_libraries(test-upnp-webserver-te-http10 PRIVATE
+		$<$<BOOL:${SOCKET_LIBRARY}>:${SOCKET_LIBRARY}>
+		$<$<BOOL:${NSL_LIBRARY}>:${NSL_LIBRARY}>
+	)
+endif()
+if(UPNP_BUILD_STATIC)
+	target_link_libraries(test-upnp-webserver-te-http10-static PRIVATE
+		$<$<BOOL:${SOCKET_LIBRARY}>:${SOCKET_LIBRARY}>
+		$<$<BOOL:${NSL_LIBRARY}>:${NSL_LIBRARY}>
+	)
+endif()
+
 # A POST is accepted only for a virtual directory, whose callbacks get the
 # body; a POST to a file in the document root is answered with 404.
 UPNP_Add_Unit_Test(test-upnp-webserver-post test_webserver_post.c)
