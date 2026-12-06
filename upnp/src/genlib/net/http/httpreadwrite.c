@@ -359,15 +359,19 @@ int http_RecvMessage(SOCKINFO *info,
 	size_t buf_len = 1024;
 
 	*http_error_code = HTTP_INTERNAL_SERVER_ERROR;
-	buf = malloc(buf_len);
-	if (!buf) {
-		ret = UPNP_E_OUTOF_MEMORY;
-		goto ExitFunction;
-	}
+	/* Initialize the parser before anything here can fail: the callers
+	 * keep it on their stack and call httpmsg_destroy() on it when this
+	 * function returns an error, like http_RequestAndResponse() does at
+	 * each of its own error exits. */
 	if (request_method == (http_method_t)HTTPMETHOD_UNKNOWN) {
 		parser_request_init(parser);
 	} else {
 		parser_response_init(parser, request_method);
+	}
+	buf = malloc(buf_len);
+	if (!buf) {
+		ret = UPNP_E_OUTOF_MEMORY;
+		goto ExitFunction;
 	}
 
 	while (1) {
