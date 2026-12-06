@@ -184,6 +184,29 @@ if (NOT WIN32 AND UPNP_BUILD_STATIC)
 	)
 endif()
 
+# regression test for PR #710 — http_RecvMessage() must initialize the
+# parser even when its read buffer cannot be allocated; fails malloc() through
+# the GNU ld/lld --wrap option, so Linux only, and internal, so static only.
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND UPNP_BUILD_STATIC)
+	add_executable(test_recvmessage_oom-static test_recvmessage_oom.cpp)
+	target_link_libraries(test_recvmessage_oom-static PRIVATE upnp_static GTest::gtest)
+	target_link_options(test_recvmessage_oom-static PRIVATE -Wl,--wrap=malloc)
+	target_include_directories(test_recvmessage_oom-static PRIVATE
+		${CMAKE_CURRENT_SOURCE_DIR}/../upnp/src/inc/
+		${CMAKE_CURRENT_SOURCE_DIR}/../upnp/src/threadutil/
+	)
+	if(HAVE_MACRO_PREFIX_MAP)
+		target_compile_options(test_recvmessage_oom-static
+			PRIVATE -fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=
+		)
+	endif()
+	gtest_add_tests(
+		TARGET test_recvmessage_oom-static
+		TEST_PREFIX test-upnp-
+		TEST_SUFFIX -static
+	)
+endif()
+
 # regression test — SoapSendAction() and SoapSendActionEx() must not write
 # CR or LF from the service type into the SOAPAction header; they are internal
 # symbols so only the static variant is built.
