@@ -26,6 +26,11 @@ Version 22.3.1
 
 - PR #709: Clone over HTTPS in the README build examples.
 
+- PR #710: Initialize the parser before http_RecvMessage() can fail. When
+  the read buffer could not be allocated it returned with the caller's
+  parser untouched, and the miniserver and the GENA notify callers then
+  destroyed that uninitialized stack parser.
+
 
 *******************************************************************************
 Version 22.3.0
