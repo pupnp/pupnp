@@ -35,6 +35,13 @@ Version 22.3.1
   allocation of http_RecvMessage() with -Wl,--wrap=malloc, so it is built
   on Linux only.
 
+- PR #712: Do not answer an HTTP/1.0 request with chunked encoding. Any
+  request carrying a TE header got a chunked reply, whatever HTTP version
+  it announced, so a file under the document root or a virtual file of
+  known length went to an HTTP/1.0 client as "HTTP/1.0 200 OK" with
+  "Transfer-Encoding: chunked" and no Content-Length. Chunked framing is
+  now used only for HTTP/1.1 or later requests.
+
 
 *******************************************************************************
 Version 22.3.0
