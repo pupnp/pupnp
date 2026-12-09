@@ -2,6 +2,20 @@
 Version 22.4.0
 *******************************************************************************
 
+- GHSA-7v3c-q4gp-jwcj: Refuse a '?' or '#' encoded in the request path.
+  The web server decoded the whole path before removing dot segments, and
+  that removal stops at the first '?' or '#', so after %3F or %23 the
+  segments reached a virtual directory's callbacks as they were
+  ("/vd/%3F/../../etc/passwd"). Such requests now get 400. The
+  GHSA-gjgg-q6hf-2x3j fix (22.1.9) covered the document root only.
+
+- GHSA-pv75-55vc-46fr: Do not write past the documented UpnpResolveURL()
+  buffer. A base URL without a path, as a device description can give,
+  makes the result one byte longer than the base and relative URLs
+  combined, the size the documentation gives for the buffer. The function
+  now returns UPNP_E_BUFFER_TOO_SMALL for such a result; UpnpResolveURL2()
+  allocates the result and is not affected.
+
 - PR #704: Limit the delivery URLs a GENA notification tries. A subscriber
   could list hundreds of unreachable delivery URLs in its CALLBACK header,
   each tried with its own timeouts for every event. Only the first 8 are
