@@ -391,3 +391,28 @@ if (UPNP_BUILD_STATIC AND UPNP_ENABLE_HELPER_API_TOOLS)
 		TEST_SUFFIX -static
 	)
 endif()
+
+# regression test — a subscription made or renewed while its client is
+# unregistered must not go to a new client on the same handle number; the
+# fake publisher uses POSIX sockets, and the NOTIFY it sends needs the
+# internal web server.
+if (NOT WIN32 AND UPNP_BUILD_STATIC AND UPNP_ENABLE_CLIENT_API AND UPNP_ENABLE_GENA AND UPNP_ENABLE_WEBSERVER)
+	add_executable(test_gena_ctrlpt_handle_reuse-static
+		test_gena_ctrlpt_handle_reuse.cpp)
+	target_link_libraries(test_gena_ctrlpt_handle_reuse-static
+		PRIVATE upnp_static GTest::gtest)
+	if(HAVE_MACRO_PREFIX_MAP)
+		target_compile_options(test_gena_ctrlpt_handle_reuse-static
+			PRIVATE -fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=
+		)
+	endif()
+	gtest_add_tests(
+		TARGET test_gena_ctrlpt_handle_reuse-static
+		TEST_PREFIX test-upnp-
+		TEST_SUFFIX -static
+		TEST_LIST GTEST_test_gena_ctrlpt_handle_reuse_static
+	)
+	# This test starts the UPnP stack, see UPNP_Add_Unit_Test.
+	set_tests_properties(${GTEST_test_gena_ctrlpt_handle_reuse_static}
+		PROPERTIES RESOURCE_LOCK upnp_stack)
+endif()
