@@ -74,9 +74,32 @@ extern ithread_mutex_t GlobalClientSubscribeMutex;
 typedef struct
 {
 	int handle;
+	/*! Generation of the client that owns the subscription, see
+	 * Handle_Info.Generation: the handle number can be reused. */
+	unsigned int generation;
 	int eventId;
 	void *Event;
 } job_arg;
+
+/*!
+ * \brief Gets the client of a handle, if it is still the one of the given
+ * generation.
+ *
+ * Must be called with the handle lock held.
+ *
+ * \return HND_CLIENT if the client is still registered, HND_INVALID if it
+ * 	was unregistered, also when a new client got the same handle number.
+ */
+static Upnp_Handle_Type GetClientOfGeneration(UpnpClient_Handle handle,
+	unsigned int generation,
+	struct Handle_Info **handle_info)
+{
+	if (GetHandleInfo(handle, handle_info) != HND_CLIENT ||
+		(*handle_info)->Generation != generation)
+		return HND_INVALID;
+
+	return HND_CLIENT;
+}
 
 /*!
  * \brief Free memory associated with job's argument
@@ -126,6 +149,15 @@ static void GenaAutoRenewSubscription(
 			__FILE__,
 			__LINE__,
 			"GENA AUTO RENEW\n");
+		HandleReadLock(__FILE__, __LINE__);
+		if (GetClientOfGeneration(arg->handle,
+			    arg->generation,
+			    &handle_info) != HND_CLIENT) {
+			HandleUnlock(__FILE__, __LINE__);
+			free_subscribe_arg(arg);
+			goto end_function;
+		}
+		HandleUnlock(__FILE__, __LINE__);
 		timeout = UpnpEventSubscribe_get_TimeOut(sub_struct);
 		errCode = genaRenewSubscription(arg->handle,
 			UpnpEventSubscribe_get_SID(sub_struct),
@@ -141,7 +173,9 @@ static void GenaAutoRenewSubscription(
 
 	if (send_callback) {
 		HandleReadLock(__FILE__, __LINE__);
-		if (GetHandleInfo(arg->handle, &handle_info) != HND_CLIENT) {
+		if (GetClientOfGeneration(arg->handle,
+			    arg->generation,
+			    &handle_info) != HND_CLIENT) {
 			HandleUnlock(__FILE__, __LINE__);
 			free_subscribe_arg(arg);
 			goto end_function;
@@ -176,6 +210,8 @@ end_function:
 static int ScheduleGenaAutoRenew(
 	/*! [in] Handle that also contains the subscription list. */
 	int client_handle,
+	/*! [in] Generation of the client, see Handle_Info.Generation. */
+	unsigned int generation,
 	/*! [in] The time out value of the subscription. */
 	int TimeOut,
 	/*! [in] Subscription being renewed. */
@@ -216,6 +252,7 @@ static int ScheduleGenaAutoRenew(
 		RenewEvent, GenlibClientSubscription_get_EventURL(sub));
 
 	arg->handle = client_handle;
+	arg->generation = generation;
 	arg->Event = RenewEvent;
 
 	TPJobInit(&job, GenaAutoRenewSubscription, arg);
@@ -601,6 +638,7 @@ exit_function:
 
 		#ifdef INCLUDE_CLIENT_APIS
 int genaSubscribe(UpnpClient_Handle client_handle,
+	const unsigned int *client_generation,
 	const UpnpString *PublisherURL,
 	int *TimeOut,
 	UpnpString *out_sid)
@@ -614,6 +652,7 @@ int genaSubscribe(UpnpClient_Handle client_handle,
 	UpnpString *ActualSID = UpnpString_new();
 	UpnpString *EventURL = UpnpString_new();
 	struct Handle_Info *handle_info;
+	unsigned int generation;
 	int rc = 0;
 
 	memset(temp_sid, 0, sizeof(temp_sid));
@@ -626,11 +665,21 @@ int genaSubscribe(UpnpClient_Handle client_handle,
 
 	HandleReadLock(__FILE__, __LINE__);
 	/* validate handle */
-	if (GetHandleInfo(client_handle, &handle_info) != HND_CLIENT) {
-		return_code = GENA_E_BAD_HANDLE;
-		SubscribeLock();
-		goto error_handler;
+	if (GetHandleInfo(client_handle, &handle_info) != HND_CLIENT ||
+		(client_generation != NULL &&
+			handle_info->Generation != *client_generation)) {
+		/* An asynchronous call that waited in the queue may find a
+		 * new client on the handle of the one that made it. Return
+		 * without taking the subscribe lock: everywhere else it is
+		 * taken before the handle lock, and a SUBSCRIBE in flight
+		 * holds it while it waits for the handle lock. */
+		HandleUnlock(__FILE__, __LINE__);
+		UpnpString_delete(ActualSID);
+		UpnpString_delete(EventURL);
+		GenlibClientSubscription_delete(newSubscription);
+		return GENA_E_BAD_HANDLE;
 	}
+	generation = handle_info->Generation;
 	HandleUnlock(__FILE__, __LINE__);
 
 	/* subscribe */
@@ -648,7 +697,10 @@ int genaSubscribe(UpnpClient_Handle client_handle,
 		goto error_handler;
 	}
 
-	if (GetHandleInfo(client_handle, &handle_info) != HND_CLIENT) {
+	/* The client may have been unregistered during the SUBSCRIBE, and a
+	 * new client may have got the same handle number. */
+	if (GetClientOfGeneration(client_handle, generation, &handle_info) !=
+		HND_CLIENT) {
 		return_code = GENA_E_BAD_HANDLE;
 		goto error_handler;
 	}
@@ -680,8 +732,8 @@ int genaSubscribe(UpnpClient_Handle client_handle,
 	handle_info->ClientSubList = newSubscription;
 
 	/* schedule expiration event */
-	return_code =
-		ScheduleGenaAutoRenew(client_handle, *TimeOut, newSubscription);
+	return_code = ScheduleGenaAutoRenew(
+		client_handle, generation, *TimeOut, newSubscription);
 
 error_handler:
 	UpnpString_delete(ActualSID);
@@ -778,7 +830,8 @@ int genaRenewSubscription(
 	GenlibClientSubscription_set_ActualSID(sub, ActualSID);
 
 	/* start renew subscription timer */
-	return_code = ScheduleGenaAutoRenew(client_handle, *TimeOut, sub);
+	return_code = ScheduleGenaAutoRenew(
+		client_handle, handle_info->Generation, *TimeOut, sub);
 	if (return_code != GENA_SUCCESS) {
 		RemoveClientSubClientSID(&handle_info->ClientSubList,
 			GenlibClientSubscription_get_SID(sub));

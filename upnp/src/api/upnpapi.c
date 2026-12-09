@@ -2472,7 +2472,7 @@ int UpnpSubscribe(UpnpClient_Handle Hnd,
 	}
 	HandleUnlock(__FILE__, __LINE__);
 
-	retVal = genaSubscribe(Hnd, EvtUrl, TimeOut, SubsIdTmp);
+	retVal = genaSubscribe(Hnd, NULL, EvtUrl, TimeOut, SubsIdTmp);
 	memset(SubsId, 0, sizeof(Upnp_SID));
 	strncpy(SubsId, UpnpString_get_String(SubsIdTmp), sizeof(Upnp_SID) - 1);
 
@@ -4347,6 +4347,7 @@ void UpnpThreadDistribution(void *input)
 
 		UpnpEventSubscribe_strcpy_PublisherUrl(evt, Param->Url);
 		errCode = genaSubscribe(Param->Handle,
+			&Param->Generation,
 			UpnpEventSubscribe_get_PublisherUrl(evt),
 			(int *)&Param->TimeOut,
 			Sid);
