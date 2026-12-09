@@ -139,7 +139,11 @@ function(UPNP_Find_Test_Env testName resultVar)
 		string(APPEND tempEnv "${entry}${separator}")
 	endforeach()
 
-	string(APPEND tempEnv "$ENV{PATH}")
+	# On Windows $ENV{PATH} is ;-separated: escape it as the entries above,
+	# or ENVIRONMENT keeps only its first entry and the test cannot find
+	# DLLs such as OpenSSL's.
+	string(REPLACE ";" "${separator}" pathEnv "$ENV{PATH}")
+	string(APPEND tempEnv "${pathEnv}")
 	set(${resultVar}
 		${tempEnv}
 		PARENT_SCOPE
