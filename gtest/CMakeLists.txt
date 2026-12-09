@@ -372,3 +372,22 @@ if (NOT WIN32 AND UPNP_BUILD_STATIC AND UPNP_ENABLE_DEVICE_API AND UPNP_ENABLE_G
 	set_tests_properties(${GTEST_test_gena_device_sid_static}
 		PROPERTIES RESOURCE_LOCK upnp_stack)
 endif()
+
+# regression test — UpnpResolveURL() must not write past a buffer of the
+# documented size (BaseURL and RelURL combined).
+if (UPNP_BUILD_STATIC AND UPNP_ENABLE_HELPER_API_TOOLS)
+	add_executable(test_upnptools_resolve_url-static
+		test_upnptools_resolve_url.cpp)
+	target_link_libraries(test_upnptools_resolve_url-static
+		PRIVATE upnp_static GTest::gtest)
+	if(HAVE_MACRO_PREFIX_MAP)
+		target_compile_options(test_upnptools_resolve_url-static
+			PRIVATE -fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=
+		)
+	endif()
+	gtest_add_tests(
+		TARGET test_upnptools_resolve_url-static
+		TEST_PREFIX test-upnp-
+		TEST_SUFFIX -static
+	)
+endif()
