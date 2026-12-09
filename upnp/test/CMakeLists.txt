@@ -682,6 +682,23 @@ if(UPNP_BUILD_STATIC)
 	)
 endif()
 
+# A '?' or '#' encoded in the path of a virtual directory request became a
+# delimiter once decoded, and the dot segments after it reached the
+# application unchecked.
+UPNP_Add_Unit_Test(test-upnp-webserver-vdir-query test_webserver_vdir_query.c)
+if(UPNP_BUILD_SHARED)
+	target_link_libraries(test-upnp-webserver-vdir-query PRIVATE
+		$<$<BOOL:${SOCKET_LIBRARY}>:${SOCKET_LIBRARY}>
+		$<$<BOOL:${NSL_LIBRARY}>:${NSL_LIBRARY}>
+	)
+endif()
+if(UPNP_BUILD_STATIC)
+	target_link_libraries(test-upnp-webserver-vdir-query-static PRIVATE
+		$<$<BOOL:${SOCKET_LIBRARY}>:${SOCKET_LIBRARY}>
+		$<$<BOOL:${NSL_LIBRARY}>:${NSL_LIBRARY}>
+	)
+endif()
+
 # The XML alias got the headers of a Range or chunked response but was sent
 # whole, so its body did not match the length or framing they announced.
 UPNP_Add_Unit_Test(test-upnp-webserver-alias-range test_webserver_alias_range.c)
@@ -823,6 +840,7 @@ if(NOT UPNP_ENABLE_WEBSERVER)
 		test-upnp-ghsa-9mqx
 		test-upnp-webserver-alias-leak
 		test-upnp-webserver-settings-race
+		test-upnp-webserver-vdir-query
 		test-upnp-webserver-range
 		test-upnp-webserver-alias-range
 		test-upnp-webserver-post
