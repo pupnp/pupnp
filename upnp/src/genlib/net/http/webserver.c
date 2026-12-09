@@ -1347,6 +1347,24 @@ static int process_request(
 	}
 	memcpy(request_doc, url->pathquery.buff, url->pathquery.size);
 	request_doc[url->pathquery.size] = '\0';
+	/* A '?' or '#' encoded in the path cannot be told from the query
+	 * delimiter once decoded: remove_dots() would stop there and leave
+	 * the rest unchecked, and a virtual directory would get those
+	 * segments as they are. Refuse it, before decoding. */
+	{
+		const char *p;
+
+		for (p = request_doc; *p != '\0' && *p != '?' && *p != '#';
+			p++) {
+			if (p[0] == '%' &&
+				((p[1] == '3' &&
+					 (p[2] == 'F' || p[2] == 'f')) ||
+					(p[1] == '2' && p[2] == '3'))) {
+				err_code = HTTP_BAD_REQUEST;
+				goto error_handler;
+			}
+		}
+	}
 	dummy = url->pathquery.size;
 	remove_escaped_chars(request_doc, &dummy);
 	/* Prevent path truncation (NUL byte injection):
