@@ -2,6 +2,10 @@
 Version 22.4.1
 *******************************************************************************
 
+- PR #714: Keep the whole PATH in the Windows test environment. The
+  PATH given to the shared-library tests kept only its first system
+  entry, so on the GitHub windows-2025-vs2026 20261207 runner image
+  libupnp.dll could not find OpenSSL and those tests hung.
 
 
 *******************************************************************************
