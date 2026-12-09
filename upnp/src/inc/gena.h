@@ -161,6 +161,10 @@ EXTERN_C void genaCallback(
 EXTERN_C int genaSubscribe(
 	/*! [in] The client handle. */
 	UpnpClient_Handle client_handle,
+	/*! [in] Generation of the client that made the call (see
+	 * Handle_Info.Generation), or NULL for the client that holds the
+	 * handle now. */
+	const unsigned int *client_generation,
 	/*! [in] Of the form: "http://134.134.156.80:4000/RedBulb/Event */
 	const UpnpString *PublisherURL,
 	/*! [in,out] requested Duration:
