@@ -78,13 +78,19 @@ UPNP_EXPORT_SPEC const char *UpnpGetErrorMessage(
  * \brief Combines a base URL and a relative URL into a single absolute URL.
  *
  * The memory for \b AbsURL needs to be allocated by the caller and must
- * be large enough to hold the \b BaseURL and \b RelURL combined.
+ * be large enough to hold the \b BaseURL and \b RelURL combined, that is
+ * at least strlen(BaseURL) + strlen(RelURL) + 1 bytes. A result that does
+ * not fit (a base URL without a path gets a '/' added) is not written.
+ * New code should use UpnpResolveURL2(), which allocates the result.
  *
  * \return An integer representing one of the following:
  *	\li <tt>UPNP_E_SUCCESS</tt>: The operation completed successfully.
  *	\li <tt>UPNP_E_INVALID_PARAM</tt>: \b RelURL is <tt>NULL</tt>.
  *	\li <tt>UPNP_E_INVALID_URL</tt>: The \b BaseURL / \b RelURL
  *              combination does not form a valid URL.
+ *	\li <tt>UPNP_E_BUFFER_TOO_SMALL</tt>: The absolute URL is longer
+ *              than \b BaseURL and \b RelURL combined; use
+ *              UpnpResolveURL2().
  *	\li <tt>UPNP_E_OUTOF_MEMORY</tt>: Insufficient resources exist to
  *              complete this operation.
  */

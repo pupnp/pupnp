@@ -148,7 +148,14 @@ int UpnpResolveURL(const char *BaseURL, const char *RelURL, char *AbsURL)
 	}
 	tempRel = resolve_rel_url((char *)BaseURL, (char *)RelURL);
 	if (tempRel) {
-		strcpy(AbsURL, tempRel);
+		/* The caller's buffer holds strlen(BaseURL) + strlen(RelURL)
+		 * + 1 bytes. The result can be one byte longer: a base URL
+		 * without a path gets a '/' before the relative path. */
+		if (strlen(tempRel) > (BaseURL ? strlen(BaseURL) : (size_t)0) +
+					      strlen(RelURL))
+			ret = UPNP_E_BUFFER_TOO_SMALL;
+		else
+			strcpy(AbsURL, tempRel);
 		free(tempRel);
 	} else
 		ret = UPNP_E_INVALID_URL;
