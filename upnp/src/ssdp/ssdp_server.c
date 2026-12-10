@@ -863,6 +863,7 @@ int readFromSSDPSocket(SOCKET socket)
 	char ntop_buf[INET6_ADDRSTRLEN];
 
 	memset(&job, 0, sizeof(job));
+	memset(&__ss, 0, sizeof(__ss));
 
 	requestBuf = staticBuf;
 	/* in case memory can't be allocated, still drain the socket using a
