@@ -2,6 +2,12 @@
 Version 22.4.1
 *******************************************************************************
 
+- PR #713: Carry the client generation through the GENA client paths.
+  Client handles are reused, and a subscription made or renewed while
+  its client was unregistered went to the next client on the same
+  handle, with its events and renewal callbacks. Reported as
+  GHSA-7wmf-v2r8-8x25.
+
 - PR #714: Keep the whole PATH in the Windows test environment. The
   PATH given to the shared-library tests kept only its first system
   entry, so on the GitHub windows-2025-vs2026 20261207 runner image
