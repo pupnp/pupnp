@@ -851,6 +851,7 @@ static void web_server_accept(SOCKET listen_sock, fd_set *set)
 
 	if (listen_sock != INVALID_SOCKET && FD_ISSET(listen_sock, set)) {
 		clientLen = sizeof(clientAddr);
+		memset(&clientAddr, 0, sizeof(clientAddr));
 		asock = accept(listen_sock,
 			(struct sockaddr *)&clientAddr,
 			&clientLen);
@@ -890,6 +891,7 @@ static void web_server_accept(SOCKET listen_sock, struct pollfd *pfd)
 	if (listen_sock != INVALID_SOCKET && (pfd->revents & POLLIN)) {
 
 		clientLen = sizeof(clientAddr);
+		memset(&clientAddr, 0, sizeof(clientAddr));
 		asock = accept(listen_sock,
 			(struct sockaddr *)&clientAddr,
 			&clientLen);
