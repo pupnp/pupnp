@@ -20,6 +20,14 @@ Version 22.4.1
   it, or a signal, stopped the control point from getting search
   responses.
 
+- PR #716: Compare the whole SSDP type name and version in search
+  replies. A device or service type search compared the names on all
+  but the last two characters of the search target and took the
+  version from the last character only, so a type of version 10 or
+  more got no answer to a search for its own version, and a search for
+  a name that is a prefix of ours (device:Te:1 for device:Test:12) was
+  answered.
+
 
 *******************************************************************************
 Version 22.4.0
