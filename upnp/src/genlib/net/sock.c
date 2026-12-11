@@ -52,6 +52,7 @@
 
 #include <assert.h>
 #include <errno.h>
+#include <limits.h>
 #include <string.h>
 #include <time.h>
 
@@ -172,6 +173,18 @@ int sock_destroy(SOCKINFO *info, int ShutdownMethod)
 	return ret;
 }
 
+#ifndef _WIN32
+/*! \brief Milliseconds on the monotonic clock, for timeouts that clock
+ * changes must not shorten or stretch. */
+static long long monotonic_millis(void)
+{
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+#endif
+
 /*!
  * \brief Receives or sends data. Also returns the time taken to receive or
  * send data.
@@ -198,12 +211,25 @@ static int sock_read_write(SOCKINFO *info,
 #ifndef _WIN32
 	{
 		struct pollfd fds[1];
+		long long start_millis = monotonic_millis();
 		fds[0].fd = sockfd;
 		fds[0].events = (bRead ? POLLIN : POLLOUT);
 		while (1) {
-			int timeoutMillis =
-				(*timeoutSecs < 0) ? -1 : (*timeoutSecs * 1000);
+			/* Recomputed on each pass, so that a poll() interrupted
+			 * by a signal only waits for what is left. */
+			int timeoutMillis = -1;
+			if (*timeoutSecs >= 0) {
+				long long left =
+					(long long)*timeoutSecs * 1000 -
+					(monotonic_millis() - start_millis);
+				if (left < 0)
+					left = 0;
+				timeoutMillis =
+					left > INT_MAX ? INT_MAX : (int)left;
+			}
 			retCode = _poll(fds, 1, timeoutMillis);
+			if (retCode == 0 && timeoutMillis == INT_MAX)
+				continue; /* longer than poll() can wait */
 			if (retCode == 0)
 				return UPNP_E_TIMEDOUT;
 			else if (retCode == -1) {
