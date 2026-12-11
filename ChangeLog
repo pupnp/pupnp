@@ -45,6 +45,22 @@ Version 22.4.1
   configuring with UPNP_ENABLE_GENA=OFF failed during generation.
   The UUID sources are still built when optional SSDP headers need them.
 
+- PR #720: Do not read the output SID in UpnpSubscribe(). SubsId is an
+  output, but it was copied with strdup() before the subscription, so
+  an uninitialized Upnp_SID was read past its end.
+
+- PR #721: Require an available socket before starting HTTP listeners.
+  init_socket_stuff() succeeds for a disabled address family without a
+  socket, so with IPv6 disabled and no IPv4 socket the miniserver
+  started with no listener, and an IPv6-only host with only a
+  link-local address was refused.
+
+- PR #722: Check the allocations, list entry and expiry of an SSDP
+  search. SearchByTarget() dereferenced NULL when malloc() or strdup()
+  failed, and when the list entry or the expiry could not be added it
+  leaked memory, left the search active until the client unregistered,
+  and UpnpSearchAsync() returned success.
+
 
 *******************************************************************************
 Version 22.4.0
