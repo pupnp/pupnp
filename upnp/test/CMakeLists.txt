@@ -7,6 +7,7 @@ UPNP_Add_Unit_Test(test-upnp-ssdp-req-port test_ssdp_req_port.c)
 UPNP_Add_Unit_Test(test-upnp-virtual-dir test_virtual_dir.c)
 UPNP_Add_Unit_Test(test-upnp-webserver-setters test_webserver_setters.c)
 UPNP_Add_Unit_Test(test-upnp-ssdp-multi-device test_ssdp_multi_device.c)
+UPNP_Add_Unit_Test(test-upnp-ssdp-type-version test_ssdp_type_version.c)
 # test_threadpool_overflow calls internal ThreadPool API (ThreadPoolInit,
 # TPAttrInit, …) that have hidden visibility in the shared library.  Compile
 # the three ThreadPool translation units directly into each test variant so
@@ -327,20 +328,23 @@ if(UPNP_BUILD_STATIC)
 	)
 endif()
 
-# test_ssdp_multi_device uses raw sockets: on illumos they live in libsocket,
-# so the link block has to come after the find_library() calls above.
-if(UPNP_BUILD_SHARED)
-	target_link_libraries(test-upnp-ssdp-multi-device PRIVATE
-		$<$<BOOL:${SOCKET_LIBRARY}>:${SOCKET_LIBRARY}>
-		$<$<BOOL:${NSL_LIBRARY}>:${NSL_LIBRARY}>
-	)
-endif()
-if(UPNP_BUILD_STATIC)
-	target_link_libraries(test-upnp-ssdp-multi-device-static PRIVATE
-		$<$<BOOL:${SOCKET_LIBRARY}>:${SOCKET_LIBRARY}>
-		$<$<BOOL:${NSL_LIBRARY}>:${NSL_LIBRARY}>
-	)
-endif()
+# test_ssdp_multi_device and test_ssdp_type_version use raw sockets: on
+# illumos they live in libsocket, so the link block has to come after the
+# find_library() calls above.
+foreach(_test IN ITEMS test-upnp-ssdp-multi-device test-upnp-ssdp-type-version)
+	if(UPNP_BUILD_SHARED)
+		target_link_libraries(${_test} PRIVATE
+			$<$<BOOL:${SOCKET_LIBRARY}>:${SOCKET_LIBRARY}>
+			$<$<BOOL:${NSL_LIBRARY}>:${NSL_LIBRARY}>
+		)
+	endif()
+	if(UPNP_BUILD_STATIC)
+		target_link_libraries(${_test}-static PRIVATE
+			$<$<BOOL:${SOCKET_LIBRARY}>:${SOCKET_LIBRARY}>
+			$<$<BOOL:${NSL_LIBRARY}>:${NSL_LIBRARY}>
+		)
+	endif()
+endforeach()
 
 # Issue #227 regression (PR #579): SSDP socket bound to unicast address cannot
 # receive multicast M-SEARCH queries on Linux.  Skipped on non-Linux platforms.
@@ -825,6 +829,7 @@ if(NOT UPNP_ENABLE_WEBSERVER)
 		test-upnp-miniserver-first-byte
 		test-upnp-miniserver-peer-cap
 		test-upnp-ssdp-multi-device
+		test-upnp-ssdp-type-version
 		test-upnp-ssdp-multicast-recv
 		test-upnp-ssdp-mx-cap
 		test-upnp-gena-subscribe-dos
