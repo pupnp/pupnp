@@ -909,6 +909,19 @@ int readFromSSDPSocket(SOCKET socket)
 		}
 		return 0;
 	}
+	if (byteReceived < 0) {
+		/* Only a real socket error closes the socket: the request
+		 * sockets are non-blocking, and poll() may report a datagram
+		 * the kernel then drops. */
+	#ifdef _WIN32
+		int err = WSAGetLastError();
+		if (err == WSAEWOULDBLOCK || err == WSAEINTR)
+			byteReceived = 0;
+	#else
+		if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
+			byteReceived = 0;
+	#endif
+	}
 	free_ssdp_event_handler_data(data);
 
 	return (byteReceived < 0) ? -1 : 0;
