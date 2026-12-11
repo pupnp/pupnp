@@ -100,6 +100,47 @@ struct SSDPSockArray
 	#ifdef INCLUDE_DEVICE_APIS
 static const char SERVICELIST_STR[] = "serviceList";
 
+enum type_match
+{
+	TYPE_NO_MATCH,
+	TYPE_SAME_VERSION,
+	TYPE_LOWER_VERSION
+};
+
+/*!
+ * \brief Matches a searched device or service type against our own.
+ *
+ * Both are "<name>:<version>": the names must be equal and the version
+ * searched for not greater than ours.
+ */
+static enum type_match match_type_version(
+	/*! [in] Type in the search target. */
+	const char *searched,
+	/*! [in] Type of the device or service. */
+	const char *own)
+{
+	const char *searchedColon = strrchr(searched, ':');
+	const char *ownColon = strrchr(own, ':');
+	int searchedVersion;
+	int ownVersion;
+
+	if (!searchedColon || !ownColon ||
+		searchedColon - searched != ownColon - own ||
+		strncasecmp(searched, own, (size_t)(ownColon - own))) {
+		return TYPE_NO_MATCH;
+	}
+	searchedVersion = atoi(searchedColon + 1);
+	ownVersion = atoi(ownColon + 1);
+	if (searchedVersion == ownVersion) {
+		return TYPE_SAME_VERSION;
+	}
+	if (searchedVersion < ownVersion) {
+		return TYPE_LOWER_VERSION;
+	}
+
+	return TYPE_NO_MATCH;
+}
+
 int AdvertiseAndReply(int AdFlag,
 	UpnpDevice_Handle Hnd,
 	enum SsdpSearchType SearchType,
@@ -343,9 +384,10 @@ int AdvertiseAndReply(int AdFlag,
 				}
 				case SSDP_DEVICETYPE: {
 					/* clang-format off */
-					if (!strncasecmp(DeviceType, devType, strlen(DeviceType) - (size_t)2)) {
-						if (atoi(strrchr(DeviceType, ':') + 1)
-						    < atoi(&devType[strlen(devType) - (size_t)1])) {
+					enum type_match match = match_type_version(DeviceType, devType);
+
+					if (match != TYPE_NO_MATCH) {
+						if (match == TYPE_LOWER_VERSION) {
 							/* the requested version is lower than the device version
 							 * must reply with the lower version number and the lower
 							 * description URL */
@@ -357,8 +399,7 @@ int AdvertiseAndReply(int AdFlag,
 								  SInfo->PowerState,
 								  SInfo->SleepPeriod,
 								  SInfo->RegistrationState);
-						} else if (atoi(strrchr(DeviceType, ':') + 1)
-							   == atoi(&devType[strlen(devType) - (size_t)1])) {
+						} else {
 							UpnpPrintf(UPNP_INFO, API, __FILE__, __LINE__,
 								   "DeviceType=%s and search devType=%s MATCH\n",
 								   devType, DeviceType);
@@ -367,10 +408,6 @@ int AdvertiseAndReply(int AdFlag,
 								  SInfo->PowerState,
 								  SInfo->SleepPeriod,
 								  SInfo->RegistrationState);
-						} else {
-							UpnpPrintf(UPNP_INFO, API, __FILE__, __LINE__,
-								   "DeviceType=%s and search devType=%s DID NOT MATCH\n",
-								   devType, DeviceType);
 						}
 					} else {
 						UpnpPrintf(UPNP_INFO, API, __FILE__, __LINE__,
@@ -490,9 +527,10 @@ int AdvertiseAndReply(int AdFlag,
 					case SSDP_SERVICE:
 						/* clang-format off */
 						if (ServiceType) {
-							if (!strncasecmp(ServiceType, servType, strlen(ServiceType) - (size_t)2)) {
-								if (atoi(strrchr(ServiceType, ':') + 1) <
-								    atoi(&servType[strlen(servType) - (size_t)1])) {
+							enum type_match match = match_type_version(ServiceType, servType);
+
+							if (match != TYPE_NO_MATCH) {
+								if (match == TYPE_LOWER_VERSION) {
 									/* the requested version is lower than the service version
 									 * must reply with the lower version number and the lower
 									 * description URL */
@@ -504,8 +542,7 @@ int AdvertiseAndReply(int AdFlag,
 										  SInfo->PowerState,
 										  SInfo->SleepPeriod,
 										  SInfo->RegistrationState);
-								} else if (atoi(strrchr (ServiceType, ':') + 1) ==
-									   atoi(&servType[strlen(servType) - (size_t)1])) {
+								} else {
 									UpnpPrintf(UPNP_INFO, API, __FILE__, __LINE__,
 										   "ServiceType=%s and search servType=%s MATCH\n",
 										   ServiceType, servType);
@@ -514,10 +551,6 @@ int AdvertiseAndReply(int AdFlag,
 										  SInfo->PowerState,
 										  SInfo->SleepPeriod,
 										  SInfo->RegistrationState);
-								} else {
-									UpnpPrintf(UPNP_INFO, API, __FILE__, __LINE__,
-									   "ServiceType=%s and search servType=%s DID NOT MATCH\n",
-									   ServiceType, servType);
 								}
 							} else {
 								UpnpPrintf(UPNP_INFO, API, __FILE__, __LINE__,
