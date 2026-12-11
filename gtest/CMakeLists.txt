@@ -207,6 +207,36 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND UPNP_BUILD_STATIC)
 	)
 endif()
 
+# regression test — UpnpSearchAsync() must fail cleanly when SearchByTarget()
+# cannot allocate, record or schedule its search; fails malloc(), strdup(),
+# ListAddTail() and TimerThreadSchedule() through the GNU ld/lld --wrap
+# option, so Linux only, and internal, so static only.
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND UPNP_BUILD_STATIC)
+	add_executable(test_search_oom-static test_search_oom.cpp)
+	target_link_libraries(test_search_oom-static PRIVATE upnp_static GTest::gtest)
+	target_link_options(test_search_oom-static PRIVATE
+		-Wl,--wrap=malloc,--wrap=strdup,--wrap=ListAddTail,--wrap=TimerThreadSchedule
+	)
+	target_include_directories(test_search_oom-static PRIVATE
+		${CMAKE_CURRENT_SOURCE_DIR}/../upnp/src/inc/
+		${CMAKE_CURRENT_SOURCE_DIR}/../upnp/src/threadutil/
+	)
+	if(HAVE_MACRO_PREFIX_MAP)
+		target_compile_options(test_search_oom-static
+			PRIVATE -fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=
+		)
+	endif()
+	gtest_add_tests(
+		TARGET test_search_oom-static
+		TEST_PREFIX test-upnp-
+		TEST_SUFFIX -static
+		TEST_LIST GTEST_test_search_oom_static
+	)
+	# This test starts the UPnP stack, see UPNP_Add_Unit_Test.
+	set_tests_properties(${GTEST_test_search_oom_static}
+		PROPERTIES RESOURCE_LOCK upnp_stack)
+endif()
+
 # regression test — SoapSendAction() and SoapSendActionEx() must not write
 # CR or LF from the service type into the SOAPAction header; they are internal
 # symbols so only the static variant is built.
