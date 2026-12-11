@@ -34,6 +34,12 @@ Version 22.4.1
   reached the application callbacks as the control point address and
   the advertisement destination address.
 
+- PR #718: Keep socket timeouts in range and running across EINTR.
+  sock_read_write() turned the timeout into milliseconds with an int
+  multiplication that overflows above 2147483 s, so a timeout of about
+  50 days became 704 ms, and restarted poll() with the whole timeout
+  after EINTR, so a thread getting signals never timed out.
+
 
 *******************************************************************************
 Version 22.4.0
