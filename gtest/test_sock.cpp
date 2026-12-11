@@ -11,6 +11,7 @@
 
 extern "C" {
 #include "sock.h"
+#include "upnp.h"
 }
 
 #include <atomic>
@@ -21,6 +22,8 @@ extern "C" {
 #include <vector>
 
 #include <errno.h>
+#include <pthread.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
@@ -179,6 +182,75 @@ TEST_F(Issue395TestSuite, ghsa_323w_budget_never_goes_negative)
 	EXPECT_EQ(reader_errno, 0) << strerror(reader_errno);
 	ASSERT_EQ(rc, (int)big.size());
 	EXPECT_GE(timeout, 0);
+}
+
+// sock_read_write() turned the timeout into milliseconds with
+// *timeoutSecs * 1000 in an int, which overflows above 2147483 s. 4294968 s
+// (about 50 days) wrapped to 704 ms, so the read timed out long before the
+// data, sent after 2 s, arrived.
+TEST_F(Issue395TestSuite, timeout_seconds_do_not_overflow)
+{
+	SOCKINFO info{};
+	info.socket = sv[0];
+	int timeout = 4294968;
+	char buf[16];
+
+	std::thread writer([this] {
+		std::this_thread::sleep_for(std::chrono::seconds(2));
+		EXPECT_EQ(send(sv[1], "x", 1, 0), 1);
+	});
+	int rc = sock_read(&info, buf, sizeof(buf), &timeout);
+	writer.join();
+
+	EXPECT_EQ(rc, 1);
+}
+
+static void ignore_signal(int sig) { (void)sig; }
+
+// sock_read_write() restarted poll() with the whole timeout after EINTR, so
+// a thread that kept getting signals more often than its timeout never timed
+// out. The reader here gets SIGUSR1 every 200 ms with a 1 s timeout and must
+// time out after 1 s. If it is still waiting after 5 s, a byte is sent to
+// let it return and the test fails.
+TEST_F(Issue395TestSuite, eintr_does_not_restart_timeout)
+{
+	SOCKINFO info{};
+	info.socket = sv[0];
+	int timeout = 1;
+	char buf[16];
+	struct sigaction sa{};
+	struct sigaction old_sa{};
+	std::atomic<bool> done{false};
+	std::atomic<int> rc{0};
+	std::chrono::steady_clock::duration elapsed{};
+
+	sa.sa_handler = ignore_signal;
+	sigemptyset(&sa.sa_mask);
+	sa.sa_flags = 0; /* no SA_RESTART */
+	ASSERT_EQ(sigaction(SIGUSR1, &sa, &old_sa), 0);
+	std::thread reader([&] {
+		auto start = std::chrono::steady_clock::now();
+		rc = sock_read(&info, buf, sizeof(buf), &timeout);
+		elapsed = std::chrono::steady_clock::now() - start;
+		done = true;
+	});
+	auto give_up =
+		std::chrono::steady_clock::now() + std::chrono::seconds(5);
+	while (!done && std::chrono::steady_clock::now() < give_up) {
+		pthread_kill(reader.native_handle(), SIGUSR1);
+		std::this_thread::sleep_for(std::chrono::milliseconds(200));
+	}
+	bool timed_out_in_time = done;
+	if (!done)
+		EXPECT_EQ(send(sv[1], "x", 1, 0), 1);
+	reader.join();
+	sigaction(SIGUSR1, &old_sa, nullptr);
+
+	ASSERT_TRUE(timed_out_in_time)
+		<< "sock_read() still waiting after 5 s of signals";
+	EXPECT_EQ(rc, UPNP_E_TIMEDOUT);
+	EXPECT_GE(elapsed, std::chrono::milliseconds(990));
+	EXPECT_LT(elapsed, std::chrono::milliseconds(1500));
 }
 
 int main(int argc, char **argv)
