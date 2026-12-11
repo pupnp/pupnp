@@ -656,6 +656,7 @@ int SearchByTarget(int Hnd, int Mx, char *St, void *Cookie)
 		#endif
 	SsdpSearchArg *newArg = NULL;
 	SsdpSearchExpArg *expArg = NULL;
+	ListNode *node = NULL;
 	int timeTillRead = 0;
 	struct Handle_Info *ctrlpt_info = NULL;
 	enum SsdpSearchType requestType;
@@ -726,21 +727,51 @@ int SearchByTarget(int Hnd, int Mx, char *St, void *Cookie)
 		return UPNP_E_INTERNAL_ERROR;
 	}
 	newArg = (SsdpSearchArg *)malloc(sizeof(SsdpSearchArg));
-	newArg->searchTarget = strdup(St);
+	if (newArg)
+		newArg->searchTarget = strdup(St);
+	if (newArg && newArg->searchTarget)
+		expArg = (SsdpSearchExpArg *)malloc(sizeof(SsdpSearchExpArg));
+	if (!expArg) {
+		HandleUnlock(__FILE__, __LINE__);
+		if (newArg)
+			free(newArg->searchTarget);
+		free(newArg);
+		return UPNP_E_OUTOF_MEMORY;
+	}
 	newArg->cookie = Cookie;
 	newArg->requestType = requestType;
+	/* Added first, so that a failure only has to take it out again: no
+	 * one sees it before the handle lock is released. */
+	node = ListAddTail(&ctrlpt_info->SsdpSearchList, newArg);
+	if (!node) {
+		HandleUnlock(__FILE__, __LINE__);
+		free(newArg->searchTarget);
+		free(newArg);
+		free(expArg);
+		return UPNP_E_OUTOF_MEMORY;
+	}
 
-	expArg = (SsdpSearchExpArg *)malloc(sizeof(SsdpSearchExpArg));
 	expArg->handle = Hnd;
 	id = (int *)&(expArg->timeoutEventId);
 	TPJobInit(&job, searchExpired, expArg);
 	TPJobSetPriority(&job, MED_PRIORITY);
 	TPJobSetFreeFunction(&job, (free_routine)free);
-	/* Schedule a timeout event to remove search Arg */
-	TimerThreadSchedule(
-		&gTimerThread, timeTillRead, REL_SEC, &job, SHORT_TERM, id);
+	/* Schedule a timeout event to remove search Arg. On failure the
+	 * timer keeps nothing, expArg included. */
+	if (TimerThreadSchedule(&gTimerThread,
+		    timeTillRead,
+		    REL_SEC,
+		    &job,
+		    SHORT_TERM,
+		    id) != 0) {
+		ListDelNode(&ctrlpt_info->SsdpSearchList, node, 0);
+		HandleUnlock(__FILE__, __LINE__);
+		free(newArg->searchTarget);
+		free(newArg);
+		free(expArg);
+		return UPNP_E_OUTOF_MEMORY;
+	}
 	newArg->timeoutEventId = *id;
-	ListAddTail(&ctrlpt_info->SsdpSearchList, newArg);
 	HandleUnlock(__FILE__, __LINE__);
 		/* End of lock */
 
