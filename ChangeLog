@@ -40,6 +40,11 @@ Version 22.4.1
   50 days became 704 ms, and restarted poll() with the whole timeout
   after EINTR, so a thread getting signals never timed out.
 
+- PR #719: Keep the UUID source conditions intact when GENA is disabled.
+  A newline split each CMake OR condition into separate arguments, so
+  configuring with UPNP_ENABLE_GENA=OFF failed during generation.
+  The UUID sources are still built when optional SSDP headers need them.
+
 
 *******************************************************************************
 Version 22.4.0
