@@ -28,6 +28,12 @@ Version 22.4.1
   a name that is a prefix of ours (device:Te:1 for device:Test:12) was
   answered.
 
+- PR #717: Zero the peer address before accept() and recvfrom() fill
+  it. The whole sockaddr_storage was copied on, but the kernel fills
+  only the sockaddr_in or sockaddr_in6 part, so stale stack bytes
+  reached the application callbacks as the control point address and
+  the advertisement destination address.
+
 
 *******************************************************************************
 Version 22.4.0
