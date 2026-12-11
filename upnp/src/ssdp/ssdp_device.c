@@ -126,6 +126,18 @@ void ssdp_handle_device_request(
 	if (ret_code == -1)
 		/* bad ST header. */
 		return;
+	/* The reply window, the same for every device below. Cap the mx: a
+	 * huge value would keep the reply job queued (memory pinned) for an
+	 * unbounded time. */
+	if (mx > MX_MAX)
+		mx = MX_MAX;
+	/* Subtract a percentage from the mx to allow for network and
+	 * processing delays (i.e. if search is for 30 seconds, respond
+	 * within 0 - 27 seconds). */
+	if (mx >= 2)
+		mx -= MAXVAL(1, mx / MX_FUDGE_FACTOR);
+	if (mx < 1)
+		mx = 1;
 
 	start = 0;
 	for (;;) {
@@ -186,24 +198,14 @@ void ssdp_handle_device_request(
 		TPJobInit(&job, advertiseAndReplyThread, threadArg);
 		TPJobSetFreeFunction(&job, (free_routine)free);
 
-		/* Cap the mx: a huge value would keep the reply job queued
-		 * (memory pinned) for an unbounded time. */
-		if (mx > MX_MAX)
-			mx = MX_MAX;
-		/* Subtract a percentage from the mx to allow for network and
-		 * processing delays (i.e. if search is for 30 seconds, respond
-		 * within 0 - 27 seconds). */
-		if (mx >= 2)
-			mx -= MAXVAL(1, mx / MX_FUDGE_FACTOR);
-		if (mx < 1)
-			mx = 1;
 		replyTime = rand() % mx;
-		TimerThreadSchedule(&gTimerThread,
-			replyTime,
-			REL_SEC,
-			&job,
-			SHORT_TERM,
-			NULL);
+		if (TimerThreadSchedule(&gTimerThread,
+			    replyTime,
+			    REL_SEC,
+			    &job,
+			    SHORT_TERM,
+			    NULL) != 0)
+			free(threadArg);
 		start = handle;
 	}
 }
