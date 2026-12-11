@@ -169,6 +169,7 @@ endif()
 UPNP_Add_Unit_Test(test-upnp-gena-subscribe-dos test_gena_subscribe_dos.c)
 UPNP_Add_Unit_Test(test-upnp-gena-subscribe-pressure test_gena_subscribe_pressure.c)
 UPNP_Add_Unit_Test(test-upnp-gena-callback-hostname test_gena_callback_hostname.c)
+UPNP_Add_Unit_Test(test-upnp-subscribe-out-sid test_subscribe_out_sid.c)
 # Both GENA issue-#435 tests read constants from config.h (a private header).
 if(UPNP_BUILD_SHARED)
 	target_include_directories(
