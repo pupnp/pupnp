@@ -13,6 +13,13 @@ Version 22.4.1
   entry, so on the GitHub windows-2025-vs2026 20261207 runner image
   libupnp.dll could not find OpenSSL and those tests hung.
 
+- PR #715: Keep the SSDP socket open on EAGAIN and EINTR.
+  readFromSSDPSocket() treated any recvfrom() error as fatal, and the
+  miniserver then closed the socket for good. The control point search
+  sockets are non-blocking, so a datagram dropped after poll() reported
+  it, or a signal, stopped the control point from getting search
+  responses.
+
 
 *******************************************************************************
 Version 22.4.0
