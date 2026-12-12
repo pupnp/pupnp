@@ -78,6 +78,9 @@ cmake --build . --target docs   # generates HTML under docs/doxygen/html/index.h
 
 Note: the `UPnP_Programming_Guide.pdf` included in the `docs/` directory is from version 1.2 and is outdated.
 
+See [HTTP listeners and SSDP-only devices](docs/http-listeners.md) for optional
+HTTP listener initialization and external device-description hosting.
+
 ### 4.1. Quick Start
 
 For a minimal, standalone example of how to use libupnp with CMake — independent of the repository's own build system — see the community-maintained **[libupnp_example](https://github.com/Zapunidi/libupnp_example)** project. It demonstrates a simple SSDP client and shows how to write a `CMakeLists.txt` that uses `find_package(upnp)` to link against an installed copy of the library. It has been tested on Linux and Windows.
