@@ -112,6 +112,7 @@ The Portable SDK for UPnP&trade; Devices is distributed under the BSD (Berkeley 
 
 | Release Number | Date       | History                                  |
 | -------------- | ---------- | ---------------------------------------- |
+| 22.4.1         | 2026-12-12 | [Portable UPnP SDK][Portable UPnP SDK]   |
 | 22.4.0         | 2026-12-09 | [Portable UPnP SDK][Portable UPnP SDK]   |
 | 22.3.0         | 2026-12-01 | [Portable UPnP SDK][Portable UPnP SDK]   |
 | 22.2.7         | 2026-11-30 | [Portable UPnP SDK][Portable UPnP SDK]   |
