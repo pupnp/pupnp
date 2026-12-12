@@ -144,7 +144,9 @@ int StartMiniServer(
 	uint16_t *listen_port6,
 	/*! [in,out] Port on which the server listens for incoming
 	 * IPv6 ULA or GUA connections. */
-	uint16_t *listen_port6UlaGua);
+	uint16_t *listen_port6UlaGua,
+	/*! [in] Whether to create HTTP listeners for this SDK lifetime. */
+	int enable_http);
 
 /*!
  * \brief Stop and Shutdown the MiniServer and free socket resources.
