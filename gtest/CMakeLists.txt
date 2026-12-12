@@ -207,6 +207,32 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND UPNP_BUILD_STATIC)
 	)
 endif()
 
+# regression test — do_bind() must move on to the next port only when the
+# port is in use or refused; wraps bind() through the GNU ld/lld --wrap
+# option, so Linux only, and internal, so static only; the HTTP listeners
+# only exist with the web server.
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND UPNP_BUILD_STATIC AND UPNP_ENABLE_WEBSERVER)
+	add_executable(test_miniserver_bind-static test_miniserver_bind.cpp)
+	target_link_libraries(test_miniserver_bind-static PRIVATE upnp_static GTest::gtest)
+	target_link_options(test_miniserver_bind-static PRIVATE
+		-Wl,--wrap=bind
+	)
+	if(HAVE_MACRO_PREFIX_MAP)
+		target_compile_options(test_miniserver_bind-static
+			PRIVATE -fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=
+		)
+	endif()
+	gtest_add_tests(
+		TARGET test_miniserver_bind-static
+		TEST_PREFIX test-upnp-
+		TEST_SUFFIX -static
+		TEST_LIST GTEST_test_miniserver_bind_static
+	)
+	# This test starts the UPnP stack, see UPNP_Add_Unit_Test.
+	set_tests_properties(${GTEST_test_miniserver_bind_static}
+		PROPERTIES RESOURCE_LOCK upnp_stack)
+endif()
+
 # regression test — with no IPv4 address, nothing must be sent to an IPv4
 # SSDP destination; wraps setsockopt() through the GNU ld/lld --wrap option,
 # so Linux only, and internal, so static only; it registers a device from a
