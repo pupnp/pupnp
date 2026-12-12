@@ -10,6 +10,11 @@
  * The name compare was a prefix compare, so a search for "device:Te:1"
  * was answered by a "device:Test:12" device.
  *
+ * The versions were then read with atoi(), which accepts trailing junk,
+ * signs and text, and whose overflow is undefined: with glibc a search for
+ * version 4294967308 (2^32 + 12) was answered as version 12, and "abc" or
+ * "-1" as a lower version.
+ *
  * The test registers a device "Test:12" with a service "Svc:12" and
  * checks which search targets are answered.
  */
@@ -62,19 +67,22 @@ static const char desc[] =
 	"</device>"
 	"</root>";
 
-/* Unicast an M-SEARCH for st to the SSDP port of server_ip. Returns 1 if
- * an answer with that ST arrives within the reply window, 0 if none
- * does, -1 on socket error. */
-static int search_answered(const char *server_ip, const char *st)
+/* Unicast an M-SEARCH for each of the n targets in st to the SSDP port of
+ * server_ip, all at once, then collect the answers for the reply window.
+ * answered[i] is set to 1 if an answer with ST st[i] arrives, else 0.
+ * Returns 0, or -1 on socket error. One window for all the searches keeps
+ * the test well within the CI per-test timeout. */
+static int search_answered(
+	const char *server_ip, const char *const *st, int *answered, size_t n)
 {
 	int fd;
-	int answered = 0;
 	char req[512];
 	char want[512];
 	char resp[2048];
 	struct sockaddr_in addr;
 	struct timeval tv;
-	ssize_t n;
+	ssize_t len;
+	size_t i;
 
 	fd = socket(AF_INET, SOCK_DGRAM, 0);
 	if (fd < 0)
@@ -89,32 +97,37 @@ static int search_answered(const char *server_ip, const char *st)
 		close(fd);
 		return -1;
 	}
-	snprintf(req,
-		sizeof(req),
-		"M-SEARCH * HTTP/1.1\r\n"
-		"HOST: 239.255.255.250:1900\r\n"
-		"MAN: \"ssdp:discover\"\r\n"
-		"MX: 1\r\n"
-		"ST: %s\r\n\r\n",
-		st);
-	snprintf(want, sizeof(want), "ST: %s\r\n", st);
-	if (sendto(fd,
-		    req,
-		    strlen(req),
-		    0,
-		    (struct sockaddr *)&addr,
-		    sizeof(addr)) < 0) {
-		close(fd);
-		return -1;
+	for (i = 0; i < n; i++) {
+		answered[i] = 0;
+		snprintf(req,
+			sizeof(req),
+			"M-SEARCH * HTTP/1.1\r\n"
+			"HOST: 239.255.255.250:1900\r\n"
+			"MAN: \"ssdp:discover\"\r\n"
+			"MX: 1\r\n"
+			"ST: %s\r\n\r\n",
+			st[i]);
+		if (sendto(fd,
+			    req,
+			    strlen(req),
+			    0,
+			    (struct sockaddr *)&addr,
+			    sizeof(addr)) < 0) {
+			close(fd);
+			return -1;
+		}
 	}
-	while ((n = recv(fd, resp, sizeof(resp) - 1, 0)) > 0) {
-		resp[n] = '\0';
-		if (strstr(resp, want))
-			answered = 1;
+	while ((len = recv(fd, resp, sizeof(resp) - 1, 0)) > 0) {
+		resp[len] = '\0';
+		for (i = 0; i < n; i++) {
+			snprintf(want, sizeof(want), "ST: %s\r\n", st[i]);
+			if (strstr(resp, want))
+				answered[i] = 1;
+		}
 	}
 	close(fd);
 
-	return answered;
+	return 0;
 }
 
 int main(void)
@@ -133,7 +146,20 @@ int main(void)
 		{SVC_PREFIX "Svc:10", 1},
 		{SVC_PREFIX "Svc:13", 0},
 		{SVC_PREFIX "Sv:1", 0},
+		{DEV_PREFIX "Test:4294967308", 0},
+		{DEV_PREFIX "Test:99999999999999999999", 0},
+		{DEV_PREFIX "Test:abc", 0},
+		{DEV_PREFIX "Test:", 0},
+		{DEV_PREFIX "Test:-1", 0},
+		{DEV_PREFIX "Test: 1", 0},
+		{DEV_PREFIX "Test:1x", 0},
+		{SVC_PREFIX "Svc:4294967308", 0},
+		{SVC_PREFIX "Svc:abc", 0},
 	};
+	const char *st[sizeof(cases) / sizeof(cases[0])];
+	int answered[sizeof(cases) / sizeof(cases[0])];
+	static const char *const root[] = {"upnp:rootdevice"};
+	int root_answered;
 	int rc;
 	int failed = 0;
 	size_t i;
@@ -167,8 +193,8 @@ int main(void)
 	}
 
 	/* Baseline: the device answers a root device search. */
-	rc = search_answered(server_ip, "upnp:rootdevice");
-	if (rc != 1) {
+	rc = search_answered(server_ip, root, &root_answered, 1);
+	if (rc != 0 || !root_answered) {
 		fprintf(stderr,
 			"Baseline failed (%d); skipping (environment?)\n",
 			rc);
@@ -176,13 +202,22 @@ int main(void)
 		return EXIT_SUCCESS;
 	}
 
+	for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+		st[i] = cases[i].st;
+	if (search_answered(server_ip,
+		    st,
+		    answered,
+		    sizeof(cases) / sizeof(cases[0])) != 0) {
+		fprintf(stderr, "search failed\n");
+		UpnpFinish();
+		return EXIT_FAILURE;
+	}
 	for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
-		rc = search_answered(server_ip, cases[i].st);
 		printf("%s: answered %d, expected %d\n",
 			cases[i].st,
-			rc,
+			answered[i],
 			cases[i].answered);
-		if (rc != cases[i].answered)
+		if (answered[i] != cases[i].answered)
 			failed = 1;
 	}
 	UpnpFinish();
