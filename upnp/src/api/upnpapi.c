@@ -145,6 +145,8 @@ ithread_mutex_t gUUIDMutex;
 
 /*! Initialization mutex. */
 static ithread_mutex_t gSDKInitMutex = PTHREAD_MUTEX_INITIALIZER;
+/* Fixed for one SDK lifetime; content serving can be toggled separately. */
+static unsigned int gInitFlags;
 
 /*! Global timer thread. */
 TimerThread gTimerThread;
@@ -527,11 +529,15 @@ static int UpnpInitStartServers(
 		"Entering UpnpInitStartServers\n");
 
 #if EXCLUDE_MINISERVER == 0
+	if (gInitFlags & UPNP_INIT_NO_WEB_SERVER)
+		DestPort = 0;
 	LOCAL_PORT_V4 = DestPort;
 	LOCAL_PORT_V6 = DestPort;
 	LOCAL_PORT_V6_ULA_GUA = DestPort;
-	retVal = StartMiniServer(
-		&LOCAL_PORT_V4, &LOCAL_PORT_V6, &LOCAL_PORT_V6_ULA_GUA);
+	retVal = StartMiniServer(&LOCAL_PORT_V4,
+		&LOCAL_PORT_V6,
+		&LOCAL_PORT_V6_ULA_GUA,
+		!(gInitFlags & UPNP_INIT_NO_WEB_SERVER));
 	if (retVal != UPNP_E_SUCCESS) {
 		UpnpPrintf(UPNP_CRITICAL,
 			API,
@@ -546,7 +552,9 @@ static int UpnpInitStartServers(
 #if EXCLUDE_WEB_SERVER == 0
 	membuffer_init(&gDocumentRootDir);
 	membuffer_init(&gWebserverCorsString);
-	retVal = UpnpEnableWebserver(WEB_SERVER_ENABLED);
+	retVal = (gInitFlags & UPNP_INIT_NO_WEB_SERVER)
+			 ? UPNP_E_SUCCESS
+			 : UpnpEnableWebserver(WEB_SERVER_ENABLED);
 	if (retVal != UPNP_E_SUCCESS) {
 		UpnpFinish();
 		return retVal;
@@ -564,7 +572,15 @@ static int UpnpInitStartServers(
 
 int UpnpInit2(const char *IfName, unsigned short DestPort)
 {
+	return UpnpInit3(IfName, DestPort, UPNP_INIT_DEFAULT);
+}
+
+int UpnpInit3(const char *IfName, unsigned short DestPort, unsigned int flags)
+{
 	int retVal;
+
+	if (flags & ~UPNP_INIT_NO_WEB_SERVER)
+		return UPNP_E_INVALID_PARAM;
 
 	/* Initializes the ithread library */
 	ithread_initialize_library();
@@ -576,6 +592,8 @@ int UpnpInit2(const char *IfName, unsigned short DestPort)
 		retVal = UPNP_E_INIT;
 		goto exit_function;
 	}
+
+	gInitFlags = flags;
 
 	/* Set the UpnpSdkInit flag to 1 to indicate we're successfully
 	 * initialized. */
@@ -591,7 +609,7 @@ int UpnpInit2(const char *IfName, unsigned short DestPort)
 		API,
 		__FILE__,
 		__LINE__,
-		"UpnpInit2 with IfName=%s, DestPort=%d.\n",
+		"UpnpInit3 with IfName=%s, DestPort=%d.\n",
 		IfName ? IfName : "NULL",
 		DestPort);
 
@@ -1195,6 +1213,12 @@ int UpnpRegisterRootDevice2(Upnp_DescType descriptionType,
 
 	if (Hnd == NULL || Fun == NULL) {
 		retVal = UPNP_E_INVALID_PARAM;
+		goto exit_function;
+	}
+
+	if ((gInitFlags & UPNP_INIT_NO_WEB_SERVER) &&
+		(descriptionType != UPNPREG_URL_DESC || config_baseURL)) {
+		retVal = UPNP_E_NO_WEB_SERVER;
 		goto exit_function;
 	}
 
@@ -2386,6 +2410,9 @@ int UpnpSubscribeAsync(UpnpClient_Handle Hnd,
 	}
 	HandleUnlock(__FILE__, __LINE__);
 
+	if (gInitFlags & UPNP_INIT_NO_WEB_SERVER)
+		return UPNP_E_NO_WEB_SERVER;
+
 	Param = (struct UpnpNonblockParam *)malloc(
 		sizeof(struct UpnpNonblockParam));
 	if (Param == NULL) {
@@ -2470,6 +2497,11 @@ int UpnpSubscribe(UpnpClient_Handle Hnd,
 		goto exit_function;
 	}
 	HandleUnlock(__FILE__, __LINE__);
+
+	if (gInitFlags & UPNP_INIT_NO_WEB_SERVER) {
+		retVal = UPNP_E_NO_WEB_SERVER;
+		goto exit_function;
+	}
 
 	retVal = genaSubscribe(Hnd, NULL, EvtUrl, TimeOut, SubsIdTmp);
 	memset(SubsId, 0, sizeof(Upnp_SID));
@@ -4679,6 +4711,8 @@ int UpnpSetWebServerRootDir(const char *rootDir)
 		return UPNP_E_FINISH;
 	}
 #ifdef INTERNAL_WEB_SERVER
+	if (gInitFlags & UPNP_INIT_NO_WEB_SERVER)
+		return UPNP_E_NO_WEB_SERVER;
 	if ((rootDir == NULL) || (strlen(rootDir) == 0)) {
 		return UPNP_E_INVALID_PARAM;
 	}
@@ -4696,6 +4730,8 @@ int UpnpSetWebServerCorsString(const char *corsString)
 		return UPNP_E_FINISH;
 	}
 #ifdef INTERNAL_WEB_SERVER
+	if (gInitFlags & UPNP_INIT_NO_WEB_SERVER)
+		return UPNP_E_NO_WEB_SERVER;
 	if ((corsString == NULL) || (strlen(corsString) == 0)) {
 		return UPNP_E_INVALID_PARAM;
 	}
@@ -4877,6 +4913,8 @@ int UpnpEnableWebserver(int enable)
 		return UPNP_E_FINISH;
 	}
 #ifdef INTERNAL_WEB_SERVER
+	if (gInitFlags & UPNP_INIT_NO_WEB_SERVER)
+		return UPNP_E_NO_WEB_SERVER;
 	if (enable) {
 		int retVal = web_server_init();
 		if (retVal != UPNP_E_SUCCESS) {

@@ -1752,7 +1752,8 @@ int StartMiniServer(
 	uint16_t *listen_port6,
 	/*! [in,out] Port on which the server listens for incoming
 	 * IPv6 ULA or GUA connections. */
-	uint16_t *listen_port6UlaGua)
+	uint16_t *listen_port6UlaGua,
+	int enable_http)
 {
 	int ret_code;
 	int count;
@@ -1776,13 +1777,19 @@ int StartMiniServer(
 	}
 	InitMiniServerSockArray(mini_socket);
 	#ifdef INTERNAL_WEB_SERVER
-	/* V4 and V6 http listeners. */
-	ret_code = get_miniserver_sockets(
-		mini_socket, *listen_port4, *listen_port6, *listen_port6UlaGua);
-	if (ret_code != UPNP_E_SUCCESS) {
-		free(mini_socket);
-		return ret_code;
+	if (enable_http) {
+		/* V4 and V6 http listeners. */
+		ret_code = get_miniserver_sockets(mini_socket,
+			*listen_port4,
+			*listen_port6,
+			*listen_port6UlaGua);
+		if (ret_code != UPNP_E_SUCCESS) {
+			free(mini_socket);
+			return ret_code;
+		}
 	}
+	#else
+	(void)enable_http;
 	#endif /* INTERNAL_WEB_SERVER */
 	/* Stop socket (To end miniserver processing). */
 	ret_code = get_miniserver_stopsock(mini_socket);
