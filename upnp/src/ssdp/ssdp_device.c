@@ -408,6 +408,10 @@ static int NewRequestHandler(
 		!inet_pton(AF_INET, gIF_IPV4, &replyAddr)) {
 		return UPNP_E_INVALID_PARAM;
 	}
+	/* With no IPv4 address there is nothing to send IPv4 messages from,
+	 * and replyAddr is not set. */
+	if (DestAddr->sa_family == AF_INET && strlen(gIF_IPV4) == (size_t)0)
+		return UPNP_E_INVALID_PARAM;
 
 	memset(&hints, 0, sizeof(hints));
 	hints.ai_family = DestAddr->sa_family;
