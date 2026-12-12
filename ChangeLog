@@ -61,6 +61,29 @@ Version 22.4.1
   leaked memory, left the search active until the client unregistered,
   and UpnpSearchAsync() returned success.
 
+- PR #723: Give every device the same SSDP reply window. The MX fudge
+  factor was taken off once per device, so with MX 5 the windows were
+  4, 3, 2 and 1 s and the fourth device always replied at once; a
+  reply that could not be scheduled leaked.
+
+- PR #724: Report the payload size of a chunked HTTP write.
+  UpnpWriteHttpRequest() and UpnpWriteHttpPost() returned in size the
+  bytes sent including the chunk framing, so 5 bytes came back as 10.
+
+- PR #725: Send no SSDP message to IPv4 without an IPv4 address.
+  On an interface with no IPv4 address an uninitialized address went
+  to setsockopt(IP_MULTICAST_IF) for every IPv4 destination; nothing
+  is sent to IPv4 now.
+
+- PR #726: Try another miniserver port only when the port is in use
+  or refused. Any other bind() error was retried on every port up to
+  65535 before UpnpInit2() gave up, and on Windows the in-use check
+  read errno instead of the Winsock error.
+
+- PR #727: Answer 500 when the web server cannot allocate file
+  information. A failed UpnpFileInfo_new() made process_request()
+  dereference NULL and took the whole process down.
+
 
 *******************************************************************************
 Version 22.4.0
