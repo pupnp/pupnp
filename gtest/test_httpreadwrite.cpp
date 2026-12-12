@@ -1393,6 +1393,9 @@ TEST_F(HttpPostTestSuite, MakeHttpRequestFramesChunkedBody)
 			  5),
 		UPNP_E_SUCCESS);
 	EXPECT_EQ(UpnpWriteHttpRequest(handle, body, &size, 5), UPNP_E_SUCCESS);
+	// The bytes of body written, as without chunking, not the 10 bytes
+	// of "5\r\nhello\r\n" that went out.
+	EXPECT_EQ(size, 5u);
 	EXPECT_EQ(UpnpEndHttpRequest(handle, 5), UPNP_E_SUCCESS);
 	server_.join();
 	UpnpCloseHttpConnection(handle);
