@@ -571,7 +571,7 @@ int web_server_init()
 		virtualDirCallback.seek = NULL;
 		virtualDirCallback.close = NULL;
 
-		if (ithread_mutex_init(&gWebMutex, NULL) == -1)
+		if (ithread_mutex_init(&gWebMutex, NULL) != 0)
 			ret = UPNP_E_OUTOF_MEMORY;
 		else
 			bWebServerState = WEB_SERVER_ENABLED;
