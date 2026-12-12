@@ -49,6 +49,7 @@
 #include "upnputil.h"
 #include "uri.h"
 #include <errno.h>
+#include <limits.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -108,6 +109,30 @@ enum type_match
 };
 
 /*!
+ * \brief Parses the version of a device or service type.
+ *
+ * \return The version, or -1 if s is not a non-empty run of decimal digits
+ * that fits in an int.
+ */
+static int parse_type_version(
+	/*! [in] The characters after the last ':' of the type. */
+	const char *s)
+{
+	int version = 0;
+
+	if (*s == '\0')
+		return -1;
+	for (; *s; s++) {
+		if (*s < '0' || *s > '9' ||
+			version > (INT_MAX - (*s - '0')) / 10)
+			return -1;
+		version = version * 10 + (*s - '0');
+	}
+
+	return version;
+}
+
+/*!
  * \brief Matches a searched device or service type against our own.
  *
  * Both are "<name>:<version>": the names must be equal and the version
@@ -129,8 +154,11 @@ static enum type_match match_type_version(
 		strncasecmp(searched, own, (size_t)(ownColon - own))) {
 		return TYPE_NO_MATCH;
 	}
-	searchedVersion = atoi(searchedColon + 1);
-	ownVersion = atoi(ownColon + 1);
+	searchedVersion = parse_type_version(searchedColon + 1);
+	ownVersion = parse_type_version(ownColon + 1);
+	if (searchedVersion < 0 || ownVersion < 0) {
+		return TYPE_NO_MATCH;
+	}
 	if (searchedVersion == ownVersion) {
 		return TYPE_SAME_VERSION;
 	}
