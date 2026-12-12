@@ -1391,7 +1391,7 @@ static int do_bind(struct s_SocketStuff *s)
 {
 	int ret_val = UPNP_E_SUCCESS;
 	int bind_error;
-	int errCode = 0;
+	int retry;
 	char errorBuffer[ERROR_BUFFER_LEN];
 	uint16_t original_listen_port = s->try_port;
 
@@ -1405,19 +1405,19 @@ static int do_bind(struct s_SocketStuff *s)
 			break;
 		}
 		bind_error = bind(s->fd, s->serverAddr, s->address_len);
+		/* Only another port can help when this one is in use, or is
+		 * privileged and refused; any other error ends the search. */
+		retry = 0;
 		if (bind_error == SOCKET_ERROR) {
 		#ifdef _WIN32
-			errCode = WSAGetLastError();
+			int errCode = WSAGetLastError();
+			retry = errCode == WSAEADDRINUSE ||
+				errCode == WSAEACCES;
 		#else  /* _WIN32 */
-			errCode = errno;
+			retry = errno == EADDRINUSE || errno == EACCES;
 		#endif /* _WIN32 */
-			if (errno == EADDRINUSE) {
-				errCode = 1;
-			}
-		} else {
-			errCode = 0;
 		}
-	} while (errCode != 0 && s->try_port >= original_listen_port);
+	} while (retry && s->try_port >= original_listen_port);
 	if (bind_error == SOCKET_ERROR) {
 		strerror_r(errno, errorBuffer, ERROR_BUFFER_LEN);
 		UpnpPrintf(UPNP_INFO,
@@ -1497,7 +1497,10 @@ static int do_bind_listen(struct s_SocketStuff *s)
 		ret_val = do_listen(s);
 		if (ret_val) {
 			if (errno == EADDRINUSE) {
-				do_reinit(s);
+				if (do_reinit(s)) {
+					ret_val = UPNP_E_OUTOF_SOCKET;
+					goto error;
+				}
 				continue;
 			}
 			goto error;
