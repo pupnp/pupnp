@@ -2373,7 +2373,8 @@ UPNP_EXPORT_SPEC int UpnpWriteHttpPost(
 	void *handle,
 	/*! [in] The buffer to be posted. */
 	char *buf,
-	/*! [in] The size, in bytes of \b buf. */
+	/*! [in,out] The size, in bytes of \b buf. Upon return, the number of
+	 * bytes of \b buf written, not counting any chunk framing. */
 	size_t *size,
 	/*! [in] A timeout value sent with the request during which a response
 	 * is expected from the server, failing which, an error is reported. If
@@ -2513,7 +2514,8 @@ UPNP_EXPORT_SPEC int UpnpWriteHttpRequest(
 	void *handle,
 	/*! [in] The buffer containing date to be written. */
 	char *buf,
-	/*! [in] The size, in bytes of \b buf. */
+	/*! [in,out] The size, in bytes of \b buf. Upon return, the number of
+	 * bytes of \b buf written, not counting any chunk framing. */
 	size_t *size,
 	/*! [in] A timeout value sent with the request during which a response
 	 * is expected from the server, failing which, an error is reported. If
