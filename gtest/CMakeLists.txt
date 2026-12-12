@@ -237,6 +237,31 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND UPNP_BUILD_STATIC AND UPNP_ENABLE_DEV
 		PROPERTIES RESOURCE_LOCK upnp_stack)
 endif()
 
+# regression test — process_request() must answer 500 when it cannot
+# allocate its file information; wraps UpnpFileInfo_new() through the GNU
+# ld/lld --wrap option, so Linux only, and static only; needs the web server.
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND UPNP_BUILD_STATIC AND UPNP_ENABLE_WEBSERVER)
+	add_executable(test_webserver_finfo_oom-static test_webserver_finfo_oom.cpp)
+	target_link_libraries(test_webserver_finfo_oom-static PRIVATE upnp_static GTest::gtest)
+	target_link_options(test_webserver_finfo_oom-static PRIVATE
+		-Wl,--wrap=UpnpFileInfo_new
+	)
+	if(HAVE_MACRO_PREFIX_MAP)
+		target_compile_options(test_webserver_finfo_oom-static
+			PRIVATE -fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=
+		)
+	endif()
+	gtest_add_tests(
+		TARGET test_webserver_finfo_oom-static
+		TEST_PREFIX test-upnp-
+		TEST_SUFFIX -static
+		TEST_LIST GTEST_test_webserver_finfo_oom_static
+	)
+	# This test starts the UPnP stack, see UPNP_Add_Unit_Test.
+	set_tests_properties(${GTEST_test_webserver_finfo_oom_static}
+		PROPERTIES RESOURCE_LOCK upnp_stack)
+endif()
+
 # regression test — ssdp_handle_device_request() must give every device the
 # same reply window and free a reply it cannot schedule; wraps
 # TimerThreadSchedule() and free() through the GNU ld/lld --wrap option, so
