@@ -1127,6 +1127,10 @@ static IXML_Node *ixmlNode_cloneNodeTree(
 			newElement->n.firstChild =
 				ixmlNode_cloneNodeTreeRecursive(
 					nodeptr->firstChild, deep);
+			if (nodeptr->firstChild && !newElement->n.firstChild) {
+				ixmlNode_free((IXML_Node *)newElement);
+				return NULL;
+			}
 			childNode = newElement->n.firstChild;
 			while (childNode) {
 				childNode->parentNode = (IXML_Node *)newElement;
