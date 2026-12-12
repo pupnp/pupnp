@@ -8,6 +8,18 @@ UPNP_Add_Unit_Test(test-upnp-virtual-dir test_virtual_dir.c)
 UPNP_Add_Unit_Test(test-upnp-webserver-setters test_webserver_setters.c)
 UPNP_Add_Unit_Test(test-upnp-ssdp-multi-device test_ssdp_multi_device.c)
 UPNP_Add_Unit_Test(test-upnp-ssdp-type-version test_ssdp_type_version.c)
+# MD5 has hidden visibility in the shared library: compile md5.c into the
+# test. It uses no other part of the library.
+add_executable(test-upnp-md5 test_md5.c
+	${CMAKE_CURRENT_SOURCE_DIR}/../src/uuid/md5.c)
+target_include_directories(test-upnp-md5
+	PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src/inc
+	PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../inc
+	PRIVATE ${PUPNP_BINARY_DIR}
+)
+target_compile_definitions(test-upnp-md5
+	PRIVATE $<$<BOOL:${MSVC}>:UPNP_USE_MSVCPP>)
+add_test(NAME test-upnp-md5 COMMAND test-upnp-md5)
 # test_threadpool_overflow calls internal ThreadPool API (ThreadPoolInit,
 # TPAttrInit, …) that have hidden visibility in the shared library.  Compile
 # the three ThreadPool translation units directly into each test variant so
