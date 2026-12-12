@@ -7,6 +7,13 @@ Version 22.4.2
   without its children, as a successful clone, when cloning them ran
   out of memory.
 
+- PR #729: Parse SSDP search type versions strictly. The version of
+  a searched device or service type was read with atoi(), so a search
+  for version 4294967308 was answered by a version 12 device as the
+  same version, and versions such as "abc", "-1" or "1x" were
+  answered as lower ones. Only a run of decimal digits that fits in
+  an int now matches.
+
 - PR #730: Fix MD5 on big-endian hosts and two dead error paths.
   MD5Transform() tested BYTE_ORDER, which md5.c never defined, so it
   always read the block with memcpy() and the digest was wrong on
