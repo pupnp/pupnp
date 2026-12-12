@@ -1333,6 +1333,9 @@ static int process_request(
 	err_code = HTTP_INTERNAL_SERVER_ERROR; /* default error */
 	using_virtual_dir = 0;
 	using_alias = 0;
+	if (finfo == NULL) {
+		goto error_handler; /* out of mem */
+	}
 
 	http_CalcResponseVersion(req->major_version,
 		req->minor_version,
@@ -1772,9 +1775,12 @@ error_handler:
 	/* Only the headers made above use the copy of the CORS string. */
 	RespInstr->CorsHeader = NULL;
 	membuffer_destroy(&cors);
-	FreeExtraHTTPHeaders(
-		(UpnpListHead *)UpnpFileInfo_get_ExtraHeadersList(finfo));
-	UpnpFileInfo_delete(finfo);
+	if (finfo) {
+		FreeExtraHTTPHeaders(
+			(UpnpListHead *)UpnpFileInfo_get_ExtraHeadersList(
+				finfo));
+		UpnpFileInfo_delete(finfo);
+	}
 	/* Only a GET answered from the alias hands the reference on to the
 	 * caller, which releases it once the document is sent. */
 	if (alias_grabbed && (err_code != HTTP_OK || *rtype != RESP_XMLDOC)) {
