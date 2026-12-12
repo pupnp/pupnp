@@ -513,7 +513,8 @@ extern "C" {
 /*!
  * \brief Initializes the Linux SDK for UPnP Devices (IPv4 or IPv6).
  *
- * This function must be called before any other API function can be called.
+ * Either this function or UpnpInit3() must initialize the SDK before
+ * operational API functions can be called.
  * It should be called only once. Subsequent calls to this API return a
  * \c UPNP_E_INIT error code.
  *
@@ -529,6 +530,19 @@ extern "C" {
  * serves local clients only.
  *
  * This call is synchronous.
+ *
+ * When internal webserver support is compiled in, this function opens HTTP
+ * TCP listeners during initialization, before device/client registration.
+ * Depending on the interface and build, listeners exist for IPv4, IPv6
+ * link-local and IPv6 unique/global addresses. They handle HTTP content,
+ * SOAP control and GENA eventing. DestPort is the preferred port; automatic
+ * selection or a port conflict can select another free port. Use the server
+ * port getters to obtain actual ports.
+ *
+ * Use UpnpInit3() with UPNP_INIT_NO_WEB_SERVER to avoid opening these
+ * listeners. SSDP discovery/advertising uses separate UDP sockets. Outgoing
+ * HTTP requests also remain available. UpnpEnableWebserver(0) only disables
+ * content serving; it leaves the HTTP listeners, SOAP and GENA active.
  *
  * \return An integer representing one of the following:
  *     \li \c UPNP_E_SUCCESS: The operation completed successfully.
@@ -550,8 +564,43 @@ UPNP_EXPORT_SPEC int UpnpInit2(
 	 * use the first suitable interface. */
 	const char *IfName,
 	/*!  Local Port to listen for incoming connections.
-	 * \c NULL will pick an arbitrary free port. */
+	 * \c 0 will pick an arbitrary free port. */
 	unsigned short DestPort);
+
+/** Preserve the default HTTP listener behavior of UpnpInit2(). */
+#define UPNP_INIT_DEFAULT 0u
+/** Omit SDK HTTP listeners until UpnpFinish(); this cannot be changed at
+ * runtime. */
+#define UPNP_INIT_NO_WEB_SERVER (1u << 0)
+
+/*!
+ * \brief Initializes the SDK with optional HTTP listener suppression.
+ *
+ * Like UpnpInit2(), but flags can include UPNP_INIT_NO_WEB_SERVER to avoid
+ * opening any IPv4/IPv6 HTTP TCP listeners, including SOAP and GENA endpoints.
+ * SSDP UDP sockets and outgoing HTTP requests remain available. Registration,
+ * advertisements and port queries do not implicitly open HTTP listeners.
+ * UPNP_INIT_DEFAULT preserves the behavior of UpnpInit2().
+ *
+ * With UPNP_INIT_NO_WEB_SERVER, DestPort is ignored and all server-port
+ * getters return 0. The mode lasts until UpnpFinish(); UpnpEnableWebserver()
+ * cannot change it. Enabling content serving, subscribing to GENA events,
+ * configuring its root directory/CORS string, and registering descriptions
+ * that require internal hosting return
+ * UPNP_E_NO_WEB_SERVER. Externally hosted URL descriptions remain supported.
+ * With webserver support compiled out, neither initialization function
+ * opens HTTP listeners.
+ *
+ * \return The errors documented for UpnpInit2(), or UPNP_E_INVALID_PARAM
+ * for unknown flag bits (checked before initializing any SDK resources).
+ */
+UPNP_EXPORT_SPEC int UpnpInit3(
+	/*! [in] Interface name, or NULL for automatic selection. */
+	const char *IfName,
+	/*! [in] Preferred HTTP listening port, or 0 for automatic selection. */
+	unsigned short DestPort,
+	/*! [in] UPNP_INIT_DEFAULT or UPNP_INIT_NO_WEB_SERVER. */
+	unsigned int flags);
 
 /*!
  * \brief Initializes the OpenSSL library, and the OpenSSL context for use
@@ -657,6 +706,10 @@ UPNP_EXPORT_SPEC int UpnpFinish(void);
  * If '0' is used as the port number in \b UpnpInit2, then this function can be
  * used to retrieve the actual port allocated to the SDK.
  *
+ * Returns 0 when the corresponding HTTP TCP listener is closed or
+ * unavailable, including initialization with UPNP_INIT_NO_WEB_SERVER.
+ * Querying the port never opens a listener.
+ *
  * \return
  * 	\li On success: The port on which an internal server is listening for
  *		IPv4 UPnP related requests.
@@ -670,6 +723,10 @@ UPNP_EXPORT_SPEC unsigned short UpnpGetServerPort(void);
  * If '0' is used as the port number in \b UpnpInit2, then this function can be
  * used to retrieve the actual port allocated to the SDK.
  *
+ * Returns 0 when the corresponding HTTP TCP listener is closed or
+ * unavailable, including initialization with UPNP_INIT_NO_WEB_SERVER.
+ * Querying the port never opens a listener.
+ *
  * \return
  * 	\li On success: The port on which an internal server is listening for
  *		IPv6 link-local (LLA) UPnP related requests.
@@ -682,6 +739,10 @@ UPNP_EXPORT_SPEC unsigned short UpnpGetServerPort6(void);
  *
  * If '0' is used as the port number in \b UpnpInit2, then this function can be
  * used to retrieve the actual port allocated to the SDK.
+ *
+ * Returns 0 when the corresponding HTTP TCP listener is closed or
+ * unavailable, including initialization with UPNP_INIT_NO_WEB_SERVER.
+ * Querying the port never opens a listener.
  *
  * \return
  * 	\li On success: The port on which an internal server is listening for
@@ -837,6 +898,10 @@ UPNP_EXPORT_SPEC int UpnpRegisterRootDevice(
 	 description is pointer to a memory buffer
 	 bufferLen == length of memory buffer
    \endverbatim
+ *
+ * With UPNP_INIT_NO_WEB_SERVER, only UPNPREG_URL_DESC with
+ * config_baseURL == 0 is supported; other modes return UPNP_E_NO_WEB_SERVER
+ * because they require internal description serving.
  *
  * \return An integer representing one of the following:
  *     \li \c UPNP_E_SUCCESS: The operation completed successfully.
@@ -1833,6 +1898,9 @@ UPNP_EXPORT_SPEC int UpnpSetMaxSubscriptionTimeOut(
  *
  * This operation is synchronous.
  *
+ * Initialization with UPNP_INIT_NO_WEB_SERVER returns UPNP_E_NO_WEB_SERVER
+ * because incoming GENA notifications require HTTP listeners.
+ *
  * \return An integer representing one of the following:
  *     \li \c UPNP_E_SUCCESS: The operation completed successfully.
  *     \li \c UPNP_E_INVALID_HANDLE: The handle is not a valid control
@@ -1878,6 +1946,10 @@ UPNP_EXPORT_SPEC int UpnpSubscribe(
  * returns \c UPNP_E_SUCCESS and the appropriate error code will
  * be in the <b>UpnpEventSubscribe.ErrCode</b> field in the \b Event
  * structure passed to the callback.
+ *
+ * Initialization with UPNP_INIT_NO_WEB_SERVER returns UPNP_E_NO_WEB_SERVER
+ * because incoming GENA notifications require HTTP listeners.
+ * Such a rejected call queues no work and invokes no completion callback.
  *
  *  \return An integer representing one of the following:
  *      \li \c UPNP_E_SUCCESS: The operation completed successfully.
@@ -2881,6 +2953,11 @@ UPNP_EXPORT_SPEC int UpnpVirtualDir_set_CloseCallback(
 /*!
  * \brief Enables or disables the webserver.
  *
+ * This controls HTTP content serving. Disabling it leaves the SDK HTTP
+ * listeners, SOAP control and GENA eventing active.
+ * With UPNP_INIT_NO_WEB_SERVER, enabling or disabling returns
+ * UPNP_E_NO_WEB_SERVER for the entire SDK lifetime.
+ *
  * \return An integer representing one of the following:
  *       \li \c UPNP_E_SUCCESS: The operation completed successfully.
  *       \li \c UPNP_E_OUTOF_MEMORY: The web server could not be started due to
@@ -2894,6 +2971,10 @@ UPNP_EXPORT_SPEC int UpnpEnableWebserver(
 
 /*!
  * \brief Returns \c 1 if the webserver is enabled, or \c 0 if it is not.
+ *
+ * Reports HTTP content serving, independently of SSDP, SOAP and GENA.
+ * Returns 0 before initialization, after UpnpEnableWebserver(0), or for
+ * the entire SDK lifetime when initialized with UPNP_INIT_NO_WEB_SERVER.
  *
  *  \return An integer representing one of the following:
  *       \li \c 1: The webserver is enabled.
