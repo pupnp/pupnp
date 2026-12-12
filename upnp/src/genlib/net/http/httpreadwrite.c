@@ -1521,7 +1521,10 @@ int http_WriteHttpRequest(void *Handle, char *buf, size_t *size, int timeout)
 		*size = 0;
 		return numWritten;
 	} else {
-		*size = (size_t)numWritten;
+		/* The bytes of buf written: sock_write() writes all of it or
+		 * fails, and the chunk framing around it does not count. */
+		if (!freeTempbuf)
+			*size = (size_t)numWritten;
 		return UPNP_E_SUCCESS;
 	}
 }
