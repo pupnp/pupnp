@@ -7,6 +7,14 @@ Version 22.4.2
   without its children, as a successful clone, when cloning them ran
   out of memory.
 
+- PR #730: Fix MD5 on big-endian hosts and two dead error paths.
+  MD5Transform() tested BYTE_ORDER, which md5.c never defined, so it
+  always read the block with memcpy() and the digest was wrong on
+  big-endian hosts. web_server_init() compared the mutex
+  initialization result with -1, which it never returns, and
+  handle_request() destroyed an uninitialized HTTP parser when
+  sock_init_with_ip() failed.
+
 
 *******************************************************************************
 Version 22.4.1
