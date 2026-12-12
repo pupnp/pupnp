@@ -2,6 +2,10 @@
 Version 22.4.2
 *******************************************************************************
 
+- PR #728: Fail a deep element clone when its children cannot be
+  cloned. ixmlNode_cloneNode() on an element returned the element
+  without its children, as a successful clone, when cloning them ran
+  out of memory.
 
 
 *******************************************************************************
