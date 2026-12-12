@@ -619,7 +619,6 @@ static void handle_request(
 		remove_active_connection(sock);
 		sock_close(sock);
 		free(request);
-		httpmsg_destroy(h_msg);
 		return;
 	}
 	/* A client that connects and stays silent must not keep this worker
