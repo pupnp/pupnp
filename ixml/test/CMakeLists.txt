@@ -54,6 +54,7 @@ ixml_add_unit_test(test-ixml-parse-empty-cdata test_parse_empty_cdata.c "")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 	ixml_add_unit_test(test-ixml-attr-set-ns-oom test_attr_set_ns_oom.c "")
 	ixml_add_unit_test(test-ixml-node-name-oom test_node_name_oom.c "")
+	ixml_add_unit_test(test-ixml-node-clone-oom test_node_clone_oom.c "")
 endif()
 
 if(NOT UPNP_ENABLE_TESTING_INTEGRATION)
