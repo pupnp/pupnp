@@ -913,6 +913,7 @@ int SoapGetServiceVarStatus(char *action_url, char *var_name, char **var_value)
 	const memptr path; /* ctrl path in first line in msg */
 	uri_type url;
 	membuffer request;
+	membuffer name;
 	int ret_code;
 	http_parser_t response;
 	int upnp_error_code;
@@ -937,10 +938,16 @@ int SoapGetServiceVarStatus(char *action_url, char *var_name, char **var_value)
 	if (get_host_and_path(action_url, &host, &path, &url) == -1) {
 		return UPNP_E_INVALID_URL;
 	}
+	/* the name goes into the XML body as character data */
+	membuffer_init(&name);
+	if (soap_append_xml_escaped(&name, var_name) != 0) {
+		membuffer_destroy(&name);
+		return UPNP_E_OUTOF_MEMORY;
+	}
 	/* make headers */
 	request.size_inc = 50;
 	content_length =
-		(off_t)(strlen(xml_start) + strlen(var_name) + strlen(xml_end));
+		(off_t)(strlen(xml_start) + name.length + strlen(xml_end));
 	if (http_MakeMessage(&request,
 		    1,
 		    1,
@@ -962,10 +969,13 @@ int SoapGetServiceVarStatus(char *action_url, char *var_name, char **var_value)
 		    "SOAPAction: "
 		    "\"urn:schemas-upnp-org:control-1-0#QueryStateVariable\"",
 		    xml_start,
-		    var_name,
+		    name.buf ? name.buf : "",
 		    xml_end) != 0) {
+		membuffer_destroy(&request);
+		membuffer_destroy(&name);
 		return UPNP_E_OUTOF_MEMORY;
 	}
+	membuffer_destroy(&name);
 	/* send msg and get reply */
 	ret_code = soap_request_and_response(&request, &url, &response);
 	membuffer_destroy(&request);
