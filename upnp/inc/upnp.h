@@ -584,10 +584,13 @@ UPNP_EXPORT_SPEC int UpnpInit2(
  *
  * With UPNP_INIT_NO_WEB_SERVER, DestPort is ignored and all server-port
  * getters return 0. The mode lasts until UpnpFinish(); UpnpEnableWebserver()
- * cannot change it. Enabling content serving, subscribing to GENA events,
- * configuring its root directory/CORS string, and registering descriptions
- * that require internal hosting return
- * UPNP_E_NO_WEB_SERVER. Externally hosted URL descriptions remain supported.
+ * cannot change it and returns UPNP_E_NO_WEB_SERVER, whether it enables or
+ * disables content serving. Subscribing to GENA events, configuring the root
+ * directory/CORS string, adding virtual directories, and registering
+ * descriptions that require internal hosting return UPNP_E_NO_WEB_SERVER too.
+ * The UpnpVirtualDir_set_*Callback() setters still succeed, as they can be
+ * called before initialization, but nothing is served. Externally hosted URL
+ * descriptions remain supported.
  * With webserver support compiled out, neither initialization function
  * opens HTTP listeners.
  *
@@ -3046,6 +3049,8 @@ UPNP_EXPORT_SPEC int UpnpSetWebServerCorsString(
  * \return An integer representing one of the following:
  *       \li \c UPNP_E_SUCCESS: The operation completed successfully.
  *       \li \c UPNP_E_INVALID_ARGUMENT: \b dirName is not valid.
+ *       \li \c UPNP_E_NO_WEB_SERVER: The SDK was initialized with
+ *		UPNP_INIT_NO_WEB_SERVER.
  */
 UPNP_EXPORT_SPEC int UpnpAddVirtualDir(
 	/*! [in] The name of the new directory mapping to add. */
