@@ -203,6 +203,7 @@ int main(void)
 	CHECK(UpnpEnableWebserver(0) == UPNP_E_NO_WEB_SERVER);
 	CHECK(UpnpSetWebServerRootDir(".") == UPNP_E_NO_WEB_SERVER);
 	CHECK(UpnpSetWebServerCorsString("*") == UPNP_E_NO_WEB_SERVER);
+	CHECK(UpnpAddVirtualDir("/vdir", NULL, NULL) == UPNP_E_NO_WEB_SERVER);
 	/* Neither initialization nor a rejected activation bound the port. */
 	probe = tcp_socket(address, reserved, 1);
 	CHECK(probe >= 0);
@@ -273,6 +274,7 @@ int main(void)
 	initialized = 1;
 	#ifdef UPNP_HAVE_WEBSERVER
 	CHECK(UpnpGetServerPort() != 0 && UpnpIsWebserverEnabled());
+	CHECK(UpnpAddVirtualDir("/vdir", NULL, NULL) == UPNP_E_SUCCESS);
 	#endif
 	result = EXIT_SUCCESS;
 cleanup:
