@@ -36,6 +36,18 @@ Version 22.5.0
   device callback gave them, into the XML without escaping, so a '&',
   '<', '>' or quote in them made the response malformed XML.
 
+- PR #732: Report SOAP faults by the error codes UPnP defines. A
+  control point gave no RespNode for a fault with an error code from
+  401 to 899, the codes the UPnP Device Architecture defines, although
+  upnp.h says the error description can be read from it, and took a
+  fault with any other code as a result: errorCode 0 made
+  UpnpSendAction() return UPNP_E_SUCCESS. Now a code from 401 to 899
+  comes with the UPnPError element in RespNode, and any other code
+  gives UPNP_E_BAD_RESPONSE. Behaviour change: a synchronous
+  UpnpSendAction() or UpnpSendActionEx() caller must now free RespNode
+  with ixmlDocument_free() after a SOAP error too; the asynchronous
+  calls free it themselves.
+
 
 *******************************************************************************
 Version 22.4.1
