@@ -814,6 +814,22 @@ if(UPNP_BUILD_STATIC)
 	)
 endif()
 
+# The device wrote the state variable value of a QueryStateVariable response
+# and the error description of a SOAP fault into the XML without escaping.
+UPNP_Add_Unit_Test(test-upnp-soap-xml-escape test_soap_xml_escape.c)
+if(UPNP_BUILD_SHARED)
+	target_link_libraries(test-upnp-soap-xml-escape PRIVATE
+		$<$<BOOL:${SOCKET_LIBRARY}>:${SOCKET_LIBRARY}>
+		$<$<BOOL:${NSL_LIBRARY}>:${NSL_LIBRARY}>
+	)
+endif()
+if(UPNP_BUILD_STATIC)
+	target_link_libraries(test-upnp-soap-xml-escape-static PRIVATE
+		$<$<BOOL:${SOCKET_LIBRARY}>:${SOCKET_LIBRARY}>
+		$<$<BOOL:${NSL_LIBRARY}>:${NSL_LIBRARY}>
+	)
+endif()
+
 # Issue #347: HTTP response headers must use title-case names.
 # Starts the UPnP HTTP server via UpnpInit2, sends a GET request over a raw
 # TCP socket, and verifies title-case header names in the response.
@@ -865,6 +881,7 @@ if(NOT UPNP_ENABLE_WEBSERVER)
 		test-upnp-ghsa-rrvq
 		test-upnp-ghsa-xhv7
 		test-upnp-soap-query-var-error
+		test-upnp-soap-xml-escape
 		test-upnp-http-headers
 	)
 		foreach(_variant IN ITEMS ${_test} ${_test}-static)
