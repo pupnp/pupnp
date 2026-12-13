@@ -48,6 +48,13 @@ Version 22.5.0
   with ixmlDocument_free() after a SOAP error too; the asynchronous
   calls free it themselves.
 
+- PR #733: Reject a Content-Length that is not a number. The parser
+  stored it as 4294967295 instead of failing the message, so a request
+  got 413 instead of 400 and a response reached the streaming HTTP API
+  as a success with a content length of -1. An empty or non-numeric
+  value now fails the message; a numeric one that is too large keeps
+  its 413.
+
 
 *******************************************************************************
 Version 22.4.1
