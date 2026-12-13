@@ -963,6 +963,133 @@ TEST(OpenHttpGetExTestSuite, ClosesSocketOnBadResponse)
 	EXPECT_TRUE(peer_closed);
 }
 
+// A Content-Length that is not a number was stored as content_length
+// 4294967295 (raw_to_int() returns -1 for it) instead of failing the message.
+// A request got 413 from the g_maxContentLength check, or waited for 4 GB
+// without it, and a response reached the application of the streaming API
+// with a content length of -1. RFC 9112 6.3 makes an invalid Content-Length
+// an unrecoverable error: the request now fails with 400 and the response
+// with UPNP_E_BAD_RESPONSE. A value of digits only that is too large keeps
+// its 413 (see GhsaG6c2TestSuite).
+class InvalidContentLengthTestSuite
+    : public ::testing::TestWithParam<const char *>
+{
+protected:
+	int sv[2]{-1, -1};
+
+	void SetUp() override
+	{
+		ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, sv), 0);
+	}
+
+	void TearDown() override
+	{
+		if (sv[0] >= 0)
+			close(sv[0]);
+		if (sv[1] >= 0)
+			close(sv[1]);
+	}
+};
+
+TEST_P(InvalidContentLengthTestSuite, RequestIsRejectedWithBadRequest)
+{
+	std::string msg = "NOTIFY /upnp/event HTTP/1.1\r\n"
+			  "Host: 127.0.0.1:49152\r\n"
+			  "Content-Length: " +
+			  std::string(GetParam()) +
+			  "\r\n"
+			  "\r\n"
+			  "HELLO";
+
+	ASSERT_EQ(write(sv[1], msg.data(), msg.size()),
+		static_cast<ssize_t>(msg.size()));
+	close(sv[1]);
+	sv[1] = -1;
+
+	SOCKINFO info{};
+	info.socket = sv[0];
+
+	http_parser_t parser{};
+	int timeout = 5;
+	int http_err = 0;
+	int ret = http_RecvMessage(
+		&info, &parser, HTTPMETHOD_UNKNOWN, &timeout, &http_err);
+
+	httpmsg_destroy(&parser.msg);
+
+	EXPECT_EQ(ret, UPNP_E_BAD_HTTPMSG);
+	EXPECT_EQ(http_err, HTTP_BAD_REQUEST);
+}
+
+TEST_P(InvalidContentLengthTestSuite, StreamingResponseIsRejected)
+{
+	int listen_fd = socket(AF_INET, SOCK_STREAM, 0);
+	ASSERT_GE(listen_fd, 0);
+	sockaddr_in addr{};
+	addr.sin_family = AF_INET;
+	addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+	ASSERT_EQ(bind(listen_fd,
+			  reinterpret_cast<sockaddr *>(&addr),
+			  sizeof(addr)),
+		0);
+	ASSERT_EQ(listen(listen_fd, 1), 0);
+	socklen_t len = sizeof(addr);
+	ASSERT_EQ(getsockname(
+			  listen_fd, reinterpret_cast<sockaddr *>(&addr), &len),
+		0);
+
+	std::string resp = "HTTP/1.1 200 OK\r\n"
+			   "Content-Type: text/plain\r\n"
+			   "Content-Length: " +
+			   std::string(GetParam()) +
+			   "\r\n"
+			   "\r\n"
+			   "HELLO";
+	std::thread server([listen_fd, &resp] {
+		int fd = accept(listen_fd, nullptr, nullptr);
+		if (fd < 0)
+			return;
+		char buf[1024];
+		(void)read(fd, buf, sizeof(buf)); /* the GET request */
+		(void)write(fd, resp.data(), resp.size());
+		/* Wait for the client to close its socket. */
+		pollfd pfd{fd, POLLIN, 0};
+		while (poll(&pfd, 1, 2000) > 0) {
+			if (read(fd, buf, sizeof(buf)) <= 0)
+				break;
+		}
+		close(fd);
+	});
+
+	std::string url =
+		"http://127.0.0.1:" + std::to_string(ntohs(addr.sin_port)) +
+		"/x";
+	void *handle = nullptr;
+	char *content_type = nullptr;
+	int content_length = 0;
+	int status = 0;
+	int ret = http_OpenHttpGetEx(url.c_str(),
+		&handle,
+		&content_type,
+		&content_length,
+		&status,
+		0,
+		0,
+		5);
+	if (handle)
+		http_CloseHttpConnection(handle);
+	server.join();
+	close(listen_fd);
+
+	EXPECT_EQ(ret, UPNP_E_BAD_RESPONSE)
+		<< "content length reported: " << content_length;
+	EXPECT_EQ(handle, nullptr);
+}
+
+INSTANTIATE_TEST_SUITE_P(Values,
+	InvalidContentLengthTestSuite,
+	::testing::Values("abc", "", "-1", "5x"));
+
 // regression: GHSA-v5wv-qg6r-f87r
 // Chunked framing escaped both size limits. Trailer headers are parsed at
 // POS_ENTITY, so the g_maxHeaderSize check skipped them, and g_maxContentLength
