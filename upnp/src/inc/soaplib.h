@@ -123,4 +123,16 @@ int SoapGetServiceVarStatus(
 
 extern const char *ContentTypeHeader;
 
+/*!
+ * \brief Appends text to a membuffer with the characters XML escapes in
+ * character data replaced by their entities, as ixmlPrintNode() does.
+ *
+ * \return 0 on success, UPNP_E_OUTOF_MEMORY otherwise.
+ */
+int soap_append_xml_escaped(
+	/*! [in,out] Buffer to append to. */
+	membuffer *out,
+	/*! [in] Text to escape. */
+	const char *text);
+
 #endif /* SOAPLIB_H */

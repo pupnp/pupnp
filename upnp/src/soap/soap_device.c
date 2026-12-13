@@ -126,53 +126,6 @@ static void soap_callback_done(
 }
 
 /*!
- * \brief Appends text to a membuffer with the characters XML escapes in
- * character data replaced by their entities, as ixmlPrintNode() does.
- *
- * \return 0 on success, UPNP_E_OUTOF_MEMORY otherwise.
- */
-static int append_xml_escaped(
-	/*! [in,out] Buffer to append to. */
-	membuffer *out,
-	/*! [in] Text to escape. */
-	const char *text)
-{
-	const char *entity;
-	int rc;
-
-	for (; *text; ++text) {
-		switch (*text) {
-		case '<':
-			entity = "&lt;";
-			break;
-		case '>':
-			entity = "&gt;";
-			break;
-		case '&':
-			entity = "&amp;";
-			break;
-		case '\'':
-			entity = "&apos;";
-			break;
-		case '"':
-			entity = "&quot;";
-			break;
-		default:
-			entity = NULL;
-			break;
-		}
-		if (entity)
-			rc = membuffer_append_str(out, entity);
-		else
-			rc = membuffer_append(out, text, (size_t)1);
-		if (rc != 0)
-			return UPNP_E_OUTOF_MEMORY;
-	}
-
-	return 0;
-}
-
-/*!
  * \brief Sends SOAP error response.
  */
 static void send_error_response(
@@ -218,7 +171,7 @@ static void send_error_response(
 	snprintf(err_code_str, sizeof(err_code_str), "%d", error_code);
 	/* the description goes into the XML body as character data */
 	membuffer_init(&err_desc);
-	if (append_xml_escaped(&err_desc, err_msg) != 0) {
+	if (soap_append_xml_escaped(&err_desc, err_msg) != 0) {
 		membuffer_destroy(&err_desc);
 		return;
 	}
@@ -289,7 +242,7 @@ static UPNP_INLINE void send_var_query_response(
 
 	/* the value goes into the XML body as character data */
 	membuffer_init(&value);
-	if (append_xml_escaped(&value, var_value) != 0) {
+	if (soap_append_xml_escaped(&value, var_value) != 0) {
 		membuffer_destroy(&value);
 		return;
 	}
