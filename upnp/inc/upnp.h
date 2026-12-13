@@ -1364,7 +1364,9 @@ UPNP_EXPORT_SPEC int UpnpSendAdvertisementLowPower(
  * This is a synchronous call.
  *
  * A positive return value indicates a SOAP error code, whereas a negative
- * return code indicates an SDK error code.
+ * return code indicates an SDK error code. A SOAP error code is one the UPnP
+ * Device Architecture defines, from 401 to 899, and \b StVarVal is then set
+ * to NULL; a fault with any other code gives \c UPNP_E_BAD_RESPONSE.
  *
  * \return An integer representing one of the following:
  *     \li \c UPNP_E_SUCCESS: The operation completed successfully.
@@ -1429,7 +1431,11 @@ UPNP_EXPORT_SPEC int UpnpGetServiceVarStatusAsync(
  * This is a synchronous call that does not return until the action is complete.
  *
  * Note that a positive return value indicates a SOAP-protocol error code.
- * In this case,  the error description can be retrieved from \b RespNode.
+ * In this case,  the error description can be retrieved from \b RespNode,
+ * which holds the UPnPError element of the fault and must be freed with
+ * ixmlDocument_free(). A SOAP-protocol error code is one the UPnP Device
+ * Architecture defines, from 401 to 899; a fault with any other code gives
+ * \c UPNP_E_BAD_RESPONSE.
  * A negative return value indicates an SDK error.
  *
  * \return An integer representing one of the following:
@@ -1467,7 +1473,11 @@ UPNP_EXPORT_SPEC int UpnpSendAction(
  * This is a synchronous call that does not return until the action is complete.
  *
  * Note that a positive return value indicates a SOAP-protocol error code.
- * In this case,  the error description can be retrieved from \b RespNode.
+ * In this case,  the error description can be retrieved from \b RespNode,
+ * which holds the UPnPError element of the fault and must be freed with
+ * ixmlDocument_free(). A SOAP-protocol error code is one the UPnP Device
+ * Architecture defines, from 401 to 899; a fault with any other code gives
+ * \c UPNP_E_BAD_RESPONSE.
  * A negative return value indicates an SDK error.
  *
  * \return An integer representing one of the following:
