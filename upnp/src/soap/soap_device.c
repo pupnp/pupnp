@@ -126,6 +126,53 @@ static void soap_callback_done(
 }
 
 /*!
+ * \brief Appends text to a membuffer with the characters XML escapes in
+ * character data replaced by their entities, as ixmlPrintNode() does.
+ *
+ * \return 0 on success, UPNP_E_OUTOF_MEMORY otherwise.
+ */
+static int append_xml_escaped(
+	/*! [in,out] Buffer to append to. */
+	membuffer *out,
+	/*! [in] Text to escape. */
+	const char *text)
+{
+	const char *entity;
+	int rc;
+
+	for (; *text; ++text) {
+		switch (*text) {
+		case '<':
+			entity = "&lt;";
+			break;
+		case '>':
+			entity = "&gt;";
+			break;
+		case '&':
+			entity = "&amp;";
+			break;
+		case '\'':
+			entity = "&apos;";
+			break;
+		case '"':
+			entity = "&quot;";
+			break;
+		default:
+			entity = NULL;
+			break;
+		}
+		if (entity)
+			rc = membuffer_append_str(out, entity);
+		else
+			rc = membuffer_append(out, text, (size_t)1);
+		if (rc != 0)
+			return UPNP_E_OUTOF_MEMORY;
+	}
+
+	return 0;
+}
+
+/*!
  * \brief Sends SOAP error response.
  */
 static void send_error_response(
@@ -165,13 +212,20 @@ static void send_error_response(
 			       "</s:Envelope>\n";
 	char err_code_str[30];
 	membuffer headers;
+	membuffer err_desc;
 
 	memset(err_code_str, 0, sizeof(err_code_str));
 	snprintf(err_code_str, sizeof(err_code_str), "%d", error_code);
+	/* the description goes into the XML body as character data */
+	membuffer_init(&err_desc);
+	if (append_xml_escaped(&err_desc, err_msg) != 0) {
+		membuffer_destroy(&err_desc);
+		return;
+	}
 	/* calc body len */
 	content_length =
 		(off_t)(strlen(start_body) + strlen(err_code_str) +
-			strlen(mid_body) + strlen(err_msg) + strlen(end_body));
+			strlen(mid_body) + err_desc.length + strlen(end_body));
 	http_CalcResponseVersion(
 		hmsg->major_version, hmsg->minor_version, &major, &minor);
 	/* make headers */
@@ -189,15 +243,17 @@ static void send_error_response(
 		    start_body,
 		    err_code_str,
 		    mid_body,
-		    err_msg,
+		    err_desc.buf ? err_desc.buf : "",
 		    end_body) != 0) {
 		membuffer_destroy(&headers);
+		membuffer_destroy(&err_desc);
 		/* out of mem */
 		return;
 	}
 	/* send err msg */
 	http_SendMessage(info, &timeout_secs, "b", headers.buf, headers.length);
 	membuffer_destroy(&headers);
+	membuffer_destroy(&err_desc);
 }
 
 /*!
@@ -229,11 +285,18 @@ static UPNP_INLINE void send_var_query_response(
 			       "</s:Body>\n"
 			       "</s:Envelope>\n";
 	membuffer response;
+	membuffer value;
 
+	/* the value goes into the XML body as character data */
+	membuffer_init(&value);
+	if (append_xml_escaped(&value, var_value) != 0) {
+		membuffer_destroy(&value);
+		return;
+	}
 	http_CalcResponseVersion(
 		hmsg->major_version, hmsg->minor_version, &major, &minor);
-	content_length = (off_t)(strlen(start_body) + strlen(var_value) +
-				 strlen(end_body));
+	content_length =
+		(off_t)(strlen(start_body) + value.length + strlen(end_body));
 	/* make headers */
 	membuffer_init(&response);
 	if (http_MakeMessage(&response,
@@ -247,9 +310,10 @@ static UPNP_INLINE void send_var_query_response(
 		    "EXT:\r\n",
 		    X_USER_AGENT,
 		    start_body,
-		    var_value,
+		    value.buf ? value.buf : "",
 		    end_body) != 0) {
 		membuffer_destroy(&response);
+		membuffer_destroy(&value);
 		/* out of mem */
 		return;
 	}
@@ -257,6 +321,7 @@ static UPNP_INLINE void send_var_query_response(
 	http_SendMessage(
 		info, &timeout_secs, "b", response.buf, response.length);
 	membuffer_destroy(&response);
+	membuffer_destroy(&value);
 }
 
 /*!
