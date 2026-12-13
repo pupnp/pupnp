@@ -830,6 +830,25 @@ if(UPNP_BUILD_STATIC)
 	)
 endif()
 
+# A control point gave no RespNode for the SOAP faults with an error code from
+# 401 to 899, and took a fault with an error code outside that range for a
+# result (errorCode 0 for success).
+UPNP_Add_Unit_Test(test-upnp-soap-action-error test_soap_action_error.c)
+if(UPNP_BUILD_SHARED)
+	target_link_libraries(test-upnp-soap-action-error PRIVATE
+		Threads::Threads
+		$<$<BOOL:${SOCKET_LIBRARY}>:${SOCKET_LIBRARY}>
+		$<$<BOOL:${NSL_LIBRARY}>:${NSL_LIBRARY}>
+	)
+endif()
+if(UPNP_BUILD_STATIC)
+	target_link_libraries(test-upnp-soap-action-error-static PRIVATE
+		Threads::Threads
+		$<$<BOOL:${SOCKET_LIBRARY}>:${SOCKET_LIBRARY}>
+		$<$<BOOL:${NSL_LIBRARY}>:${NSL_LIBRARY}>
+	)
+endif()
+
 # Issue #347: HTTP response headers must use title-case names.
 # Starts the UPnP HTTP server via UpnpInit2, sends a GET request over a raw
 # TCP socket, and verifies title-case header names in the response.
@@ -882,6 +901,7 @@ if(NOT UPNP_ENABLE_WEBSERVER)
 		test-upnp-ghsa-xhv7
 		test-upnp-soap-query-var-error
 		test-upnp-soap-xml-escape
+		test-upnp-soap-action-error
 		test-upnp-http-headers
 	)
 		foreach(_variant IN ITEMS ${_test} ${_test}-static)
