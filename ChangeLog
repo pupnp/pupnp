@@ -55,6 +55,12 @@ Version 22.5.0
   value now fails the message; a numeric one that is too large keeps
   its 413.
 
+- PR #734: Escape the QueryStateVariable name and check the action
+  request allocation. A control point wrote the variable name into the
+  QueryStateVariable request without escaping it, so a name with '&',
+  '<', '>' or a quote made the request malformed XML; and a device
+  used the result of UpnpActionRequest_new() without checking it.
+
 
 *******************************************************************************
 Version 22.4.1
