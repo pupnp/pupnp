@@ -14,6 +14,11 @@
  * must parse as XML and give back the text of the callback unchanged, and its
  * Content-Length must match the body sent.
  *
+ * The other way round, SoapGetServiceVarStatus() wrote the variable name into
+ * the QueryStateVariable request as it was, so a control point of this SDK
+ * querying the variable a&b<c>d"e'f sent malformed XML. The device callback
+ * must now get that name unchanged.
+ *
  * The stack runs on the loopback interface, so no network is needed.
  */
 
@@ -42,6 +47,7 @@
 	#define SERVICE_TYPE "urn:schemas-upnp-org:service:Basic:1"
 	#define RAW_TEXT "a&b<c>d\"e'f"
 	#define ERR_CODE 600
+	#define NAME_OK "name received unchanged"
 
 static const char DEVICE_DESC[] =
 	"<?xml version=\"1.0\"?>"
@@ -72,7 +78,9 @@ static int device_callback(Upnp_EventType t, void *e, void *c)
 			UpnpStateVarRequest_get_StateVarName_cstr(req);
 
 		UpnpStateVarRequest_set_CurrentVal(req, RAW_TEXT);
-		if (name && strcmp(name, "Denied") == 0) {
+		if (name && strcmp(name, RAW_TEXT) == 0) {
+			UpnpStateVarRequest_set_CurrentVal(req, NAME_OK);
+		} else if (name && strcmp(name, "Denied") == 0) {
 			UpnpStateVarRequest_set_ErrCode(req, ERR_CODE);
 			UpnpStateVarRequest_strcpy_ErrStr(req, RAW_TEXT);
 		}
@@ -82,6 +90,15 @@ static int device_callback(Upnp_EventType t, void *e, void *c)
 		UpnpActionRequest_set_ErrCode(req, ERR_CODE);
 		UpnpActionRequest_strcpy_ErrStr(req, RAW_TEXT);
 	}
+
+	return 0;
+}
+
+static int client_callback(Upnp_EventType t, void *e, void *c)
+{
+	(void)t;
+	(void)e;
+	(void)c;
 
 	return 0;
 }
@@ -285,6 +302,9 @@ int main(void)
 	const char *ip;
 	unsigned short port;
 	UpnpDevice_Handle handle = -1;
+	UpnpClient_Handle client = -1;
+	char url[128];
+	DOMString value = NULL;
 	int status;
 	int rc;
 	int err = 0;
@@ -323,6 +343,28 @@ int main(void)
 		"errorDescription");
 	status = invoke(ip, port, resp, sizeof resp);
 	err |= check("Action error", resp, status, 500, "errorDescription");
+
+	snprintf(url, sizeof url, "http://%s:%u" CONTROL_URL_PATH, ip, port);
+	if (UpnpRegisterClient(client_callback, NULL, &client) !=
+		UPNP_E_SUCCESS) {
+		fprintf(stderr, "UpnpRegisterClient failed\n");
+		err = 1;
+	} else {
+		rc = UpnpGetServiceVarStatus(client, url, RAW_TEXT, &value);
+		if (rc != UPNP_E_SUCCESS || !value ||
+			strcmp(value, NAME_OK) != 0) {
+			fprintf(stderr,
+				"Variable name: expected %d and \"%s\", got "
+				"%d and \"%s\"\n",
+				UPNP_E_SUCCESS,
+				NAME_OK,
+				rc,
+				value ? value : "(none)");
+			err = 1;
+		}
+		ixmlFreeDOMString(value);
+		UpnpUnRegisterClient(client);
+	}
 
 	UpnpUnRegisterRootDevice(handle);
 	UpnpFinish();
