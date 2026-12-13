@@ -22,6 +22,14 @@ Version 22.5.0
   handle_request() destroyed an uninitialized HTTP parser when
   sock_init_with_ip() failed.
 
+- PR #700: Add UpnpInit3() with UPNP_INIT_NO_WEB_SERVER. A device
+  that only announces itself through SSDP, with its description
+  served by another web server, can now initialize the SDK without
+  opening the HTTP listeners. SSDP and outgoing HTTP
+  keep working; operations that need the internal web server return
+  the new UPNP_E_NO_WEB_SERVER error. UpnpInit2() and
+  UpnpEnableWebserver() are unchanged. See docs/http-listeners.md.
+
 
 *******************************************************************************
 Version 22.4.1
