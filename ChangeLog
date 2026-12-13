@@ -30,6 +30,12 @@ Version 22.5.0
   the new UPNP_E_NO_WEB_SERVER error. UpnpInit2() and
   UpnpEnableWebserver() are unchanged. See docs/http-listeners.md.
 
+- PR #731: Escape the text of SOAP fault descriptions and variable
+  values. A device wrote the error description of a SOAP fault and
+  the state variable value of a QueryStateVariable response, as the
+  device callback gave them, into the XML without escaping, so a '&',
+  '<', '>' or quote in them made the response malformed XML.
+
 
 *******************************************************************************
 Version 22.4.1
