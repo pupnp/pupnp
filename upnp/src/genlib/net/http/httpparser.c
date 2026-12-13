@@ -2042,8 +2042,24 @@ parse_status_t parser_get_entity_read_method(http_parser_t *parser)
 	}
 	/* * use content length */
 	if (httpmsg_find_hdr(h_msg, HDR_CONTENT_LENGTH, &hdr_value)) {
-		parser->content_length =
-			(unsigned int)raw_to_int(&hdr_value, 10);
+		int length = raw_to_int(&hdr_value, 10);
+
+		if (length < 0) {
+			size_t i = 0;
+
+			/* Digits only but too large: content_length becomes
+			 * the largest value, which g_maxContentLength rejects.
+			 * Anything else is not a length (RFC 9112 6.3). */
+			while (i < hdr_value.length &&
+				hdr_value.buf[i] >= '0' &&
+				hdr_value.buf[i] <= '9')
+				i++;
+			if (hdr_value.length == 0 || i < hdr_value.length) {
+				parser->http_error_code = HTTP_BAD_REQUEST;
+				return PARSE_FAILURE;
+			}
+		}
+		parser->content_length = (unsigned int)length;
 		parser->ent_position = ENTREAD_USING_CLEN;
 		return PARSE_CONTINUE_1;
 	}
