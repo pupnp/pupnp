@@ -453,6 +453,11 @@ static void handle_invoke_action(
 	action_name = soap_info->action_name;
 	save_char = action_name.buf[action_name.length];
 	action_name.buf[action_name.length] = '\0';
+	if (action == NULL) {
+		err_code = SOAP_MEMORY_OUT;
+		err_str = Soap_Memory_out;
+		goto error_handler;
+	}
 	/* get action node */
 	act_node = ixmlPrintNode(req_node);
 	if (!act_node) {
