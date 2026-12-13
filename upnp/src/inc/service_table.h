@@ -288,32 +288,6 @@ void freeServiceTable(
 	service_table *table);
 
 /*!
- * \brief This function assumes that services for a particular root device are
- * placed linearly in the service table, and in the order in which they are
- * found in the description document all services for this root device are
- * removed from the list.
- *
- * \return An integer.
- */
-int removeServiceTable(
-	/*! [in] XML node information. */
-	IXML_Node *node,
-	/*! [in] Service table from which services will be removed. */
-	service_table *in);
-
-/*!
- * \brief Add Service to the table.
- */
-int addServiceTable(
-	/*! [in] XML node information. */
-	IXML_Node *node,
-	/*! [in] Service table that will be initialized with services. */
-	service_table *in,
-	/*! [in] Default base URL on which the URL will be returned to the
-	 * service list. */
-	const char *DefaultURLBase);
-
-/*!
  * \brief Retrieve service from the table.
  *
  * \return An integer
