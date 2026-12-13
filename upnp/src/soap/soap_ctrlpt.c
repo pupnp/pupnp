@@ -39,6 +39,8 @@
 	#if EXCLUDE_SOAP == 0
 
 		#include <assert.h>
+		#include <ctype.h>
+		#include <errno.h>
 		#include <stdarg.h>
 		#include <stdio.h>
 		#include <stdlib.h>
@@ -344,6 +346,40 @@ static int soap_request_and_response(
 	return ret_code;
 }
 
+/*!
+ * \brief Reads the errorCode of a UPnPError.
+ *
+ * The UPnP Device Architecture defines the codes from 401 to 899 (UDA 2.0,
+ * Table 3-3). Anything else, including a text that is not a number, does not
+ * make the response a SOAP error: it is a bad response, so that, say, an
+ * errorCode of 0 cannot pass for UPNP_E_SUCCESS, or a negative one for an SDK
+ * error.
+ *
+ * \return 0 and the code in *error_code if the text is such a code, -1
+ * otherwise.
+ */
+static int parse_upnp_error_code(
+	/*! [in] Text of the errorCode element. */
+	const char *text,
+	/*! [out] The error code. */
+	int *error_code)
+{
+	char *end;
+	long value;
+
+	errno = 0;
+	value = strtol(text, &end, 10);
+	if (end == text || errno == ERANGE)
+		return -1;
+	while (isspace((unsigned char)*end))
+		end++;
+	if (*end != '\0' || value < 401 || value > 899)
+		return -1;
+	*error_code = (int)value;
+
+	return 0;
+}
+
 /****************************************************************************
  *	Function :	get_response_value
  *
@@ -453,27 +489,11 @@ static int get_response_value(http_message_t *hmsg,
 			UPNP_E_SUCCESS)
 			goto error_handler;
 		temp_str = get_node_value(node);
-		if (!temp_str)
+		if (!temp_str ||
+			parse_upnp_error_code(temp_str, upnp_error_code) != 0)
 			goto error_handler;
-		*upnp_error_code = atoi(temp_str);
-		if (*upnp_error_code > 400) {
-			err_code = *upnp_error_code;
-			goto error_handler; /* bad SOAP error code */
-		}
 		if (code == SOAP_VAR_RESP) {
-			if (dom_find_node("errorDescription",
-				    error_node,
-				    &node) != UPNP_E_SUCCESS) {
-				goto error_handler;
-			}
-			nodeValue = get_node_value(node);
-			if (nodeValue == NULL) {
-				goto error_handler;
-			}
-			*str_value = ixmlCloneDOMString(nodeValue);
-			if (*str_value == NULL) {
-				goto error_handler;
-			}
+			/* the value of a failed query is not given back */
 			err_code = SOAP_VAR_RESP_ERROR;
 		} else if (code == SOAP_ACTION_RESP) {
 			error_node_str = ixmlPrintNode(error_node);
