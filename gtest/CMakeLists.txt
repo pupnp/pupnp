@@ -579,3 +579,30 @@ if (NOT WIN32 AND UPNP_BUILD_STATIC AND UPNP_ENABLE_CLIENT_API AND UPNP_ENABLE_G
 	set_tests_properties(${GTEST_test_gena_ctrlpt_handle_reuse_static}
 		PROPERTIES RESOURCE_LOCK upnp_stack)
 endif()
+
+# regression test: config_description_doc() must not report success when the
+# URLBase text node cannot be created; fails ixmlDocument_createTextNode()
+# through the GNU ld/lld --wrap option, so Linux only, and internal, so
+# static only; urlconfig.c is built with the device API and the internal web
+# server.
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND UPNP_BUILD_STATIC AND UPNP_ENABLE_DEVICE_API AND UPNP_ENABLE_WEBSERVER)
+	add_executable(test_urlconfig_oom-static test_urlconfig_oom.cpp)
+	target_link_libraries(test_urlconfig_oom-static PRIVATE upnp_static GTest::gtest)
+	target_link_options(test_urlconfig_oom-static PRIVATE
+		-Wl,--wrap=ixmlDocument_createTextNode
+	)
+	target_include_directories(test_urlconfig_oom-static PRIVATE
+		${CMAKE_CURRENT_SOURCE_DIR}/../upnp/src/inc/
+		${CMAKE_CURRENT_SOURCE_DIR}/../upnp/src/threadutil/
+	)
+	if(HAVE_MACRO_PREFIX_MAP)
+		target_compile_options(test_urlconfig_oom-static
+			PRIVATE -fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=
+		)
+	endif()
+	gtest_add_tests(
+		TARGET test_urlconfig_oom-static
+		TEST_PREFIX test-upnp-
+		TEST_SUFFIX -static
+	)
+endif()
