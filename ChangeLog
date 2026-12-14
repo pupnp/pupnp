@@ -61,6 +61,12 @@ Version 22.5.0
   '<', '>' or a quote made the request malformed XML; and a device
   used the result of UpnpActionRequest_new() without checking it.
 
+- PR #737: Do not report success when the URLBase text node cannot be
+  created. When registering a root device with a description that has
+  no URLBase element, a failed allocation of the URLBase text node was
+  reported as success with no root path, so configure_urlbase() passed
+  a NULL path on and the device registration crashed.
+
 
 *******************************************************************************
 Version 22.4.1
