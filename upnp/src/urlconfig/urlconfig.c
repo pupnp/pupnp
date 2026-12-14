@@ -279,11 +279,6 @@ static int config_description_doc(
 			err_code = UPNP_E_INVALID_DESC;
 			goto error_handler;
 		}
-		err_code = ixmlNode_appendChild(rootNode, (IXML_Node *)element);
-		if (err_code != IXML_SUCCESS) {
-			err_code = UPNP_E_INVALID_DESC;
-			goto error_handler;
-		}
 		textNode =
 			ixmlDocument_createTextNode(doc, (char *)url_str.buf);
 		if (textNode == NULL) {
@@ -294,6 +289,16 @@ static int config_description_doc(
 			err_code = UPNP_E_INTERNAL_ERROR;
 			goto error_handler;
 		}
+		/* Attach the element last. A successful append leaves
+		 * IXML_SUCCESS in err_code, which is UPNP_E_SUCCESS, so
+		 * anything failing after it would be reported as success.
+		 * The document owns the element from here on. */
+		err_code = ixmlNode_appendChild(rootNode, (IXML_Node *)element);
+		if (err_code != IXML_SUCCESS) {
+			err_code = UPNP_E_INVALID_DESC;
+			goto error_handler;
+		}
+		element = NULL;
 	} else {
 		/* urlbase found */
 		urlbase_node = ixmlNodeList_item(baseList, 0lu);
