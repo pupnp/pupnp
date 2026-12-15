@@ -606,6 +606,34 @@ if(UPNP_BUILD_STATIC)
 	)
 endif()
 
+# Parsing a chunked entity used to cost one memmove of everything still
+# buffered per chunk, so a body split into many tiny chunks was quadratic in
+# the chunk count. The parser entry points have hidden visibility in the
+# shared library, so this one links against the static library only.
+if(UPNP_BUILD_STATIC)
+	add_executable(test-upnp-http-chunked-cost test_http_chunked_cost.c)
+	target_link_libraries(test-upnp-http-chunked-cost PRIVATE upnp_static)
+	target_include_directories(
+		test-upnp-http-chunked-cost
+		PRIVATE ${PUPNP_BINARY_DIR}
+		PRIVATE ${PUPNP_BINARY_DIR}/upnp/inc
+		PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../inc
+		PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src/inc
+		PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src/threadutil
+		PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../ixml/inc
+	)
+	target_compile_definitions(test-upnp-http-chunked-cost
+		PRIVATE $<$<BOOL:${MSVC}>:UPNP_USE_MSVCPP>)
+	if(HAVE_MACRO_PREFIX_MAP)
+		target_compile_options(
+			test-upnp-http-chunked-cost
+			PRIVATE -fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=.
+		)
+	endif()
+	add_test(NAME test-upnp-http-chunked-cost
+		COMMAND test-upnp-http-chunked-cost)
+endif()
+
 # GHSA-wcf8-pjfj-w9wv: installing an alias after the previous one was
 # uninstalled while an HTTP handler still held it released the old alias a
 # second time (use after free, double free).  Detected by ASan.
