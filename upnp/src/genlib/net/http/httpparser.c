@@ -1731,11 +1731,13 @@ static UPNP_INLINE parse_status_t parser_parse_chunky_body(
 {
 	parse_status_t status;
 	size_t save_pos;
+	size_t data_pos;
 
 	/* if 'chunk_size' of bytes have been read; read next chunk */
 	if ((parser->msg.msg.length - parser->scanner.cursor) >=
 		parser->chunk_size) {
 		/* move to next chunk */
+		data_pos = parser->scanner.cursor;
 		parser->scanner.cursor += parser->chunk_size;
 		save_pos = parser->scanner.cursor;
 		/* discard CRLF */
@@ -1746,10 +1748,18 @@ static UPNP_INLINE parse_status_t parser_parse_chunky_body(
 			/*parser->scanner.cursor = save_pos; */
 			return status;
 		}
-		membuffer_delete(&parser->msg.msg,
-			save_pos,
-			(parser->scanner.cursor - save_pos));
-		parser->scanner.cursor = save_pos;
+		/* Slide this chunk's data down over the framing already
+		 * dropped, so that the entity stays contiguous. Closing the
+		 * gap instead would move everything still unparsed, which
+		 * costs O(buffered) per chunk. */
+		if (parser->chunk_gap) {
+			memmove(parser->msg.msg.buf + data_pos -
+					parser->chunk_gap,
+				parser->msg.msg.buf + data_pos,
+				parser->chunk_size);
+		}
+		/* the CRLF just matched joins the gap */
+		parser->chunk_gap += parser->scanner.cursor - save_pos;
 		/*update temp  */
 		parser->msg.entity.length += parser->chunk_size;
 
@@ -1898,12 +1908,21 @@ static UPNP_INLINE parse_status_t parser_parse_chunky_entity(
 
 	parser->chunk_size = (size_t)chunk_size;
 
-	/* remove chunk info just matched; just retain data */
-	membuffer_delete(
-		&parser->msg.msg, save_pos, (scanner->cursor - save_pos));
-	scanner->cursor = save_pos; /* adjust scanner too */
+	/* The chunk info just matched is not entity data, but drop it from
+	 * the buffer lazily: it only has to be gone once the entity is handed
+	 * out, and parser_parse_chunky_body() moves each chunk's data over
+	 * the gap for free. */
+	parser->chunk_gap += scanner->cursor - save_pos;
 
 	if (parser->chunk_size == (size_t)0) {
+		/* last chunk: close the whole accumulated gap at once */
+		if (parser->chunk_gap) {
+			membuffer_delete(&parser->msg.msg,
+				scanner->cursor - parser->chunk_gap,
+				parser->chunk_gap);
+			scanner->cursor -= parser->chunk_gap;
+			parser->chunk_gap = (size_t)0;
+		}
 		/* done reading entity; determine length of entity */
 		parser->msg.entity.length = parser->scanner.cursor -
 					    parser->entity_start_position +
