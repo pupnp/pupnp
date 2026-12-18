@@ -226,6 +226,10 @@ typedef struct
 	int ent_position;
 	unsigned int content_length;
 	size_t chunk_size;
+	/*! bytes of chunk framing that have been parsed out of the entity but
+	 * not yet squeezed out of the raw message buffer. They always sit
+	 * immediately in front of the scanner cursor. */
+	size_t chunk_gap;
 	/*! offset in the the raw message buffer, which contains the message
 	 * body. preceding this are the headers of the message. */
 	size_t entity_start_position;
