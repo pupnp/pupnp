@@ -748,6 +748,28 @@ if(UPNP_BUILD_STATIC)
 	)
 endif()
 
+# The framing of a request body was taken from a substring search for
+# "chunked" in the Transfer-Encoding header, and a Content-Length next to
+# it was ignored instead of refused.  The test uses sockets directly:
+# libsocket on illumos and ws2_32 on Windows, so the link blocks come after
+# the find_library() calls.
+UPNP_Add_Unit_Test(test-upnp-http-transfer-encoding
+	test_http_transfer_encoding.c)
+if(UPNP_BUILD_SHARED)
+	target_link_libraries(test-upnp-http-transfer-encoding PRIVATE
+		$<$<BOOL:${SOCKET_LIBRARY}>:${SOCKET_LIBRARY}>
+		$<$<BOOL:${NSL_LIBRARY}>:${NSL_LIBRARY}>
+		$<$<PLATFORM_ID:Windows>:ws2_32>
+	)
+endif()
+if(UPNP_BUILD_STATIC)
+	target_link_libraries(test-upnp-http-transfer-encoding-static PRIVATE
+		$<$<BOOL:${SOCKET_LIBRARY}>:${SOCKET_LIBRARY}>
+		$<$<BOOL:${NSL_LIBRARY}>:${NSL_LIBRARY}>
+		$<$<PLATFORM_ID:Windows>:ws2_32>
+	)
+endif()
+
 # A POST is accepted only for a virtual directory, whose callbacks get the
 # body; a POST to a file in the document root is answered with 404.
 UPNP_Add_Unit_Test(test-upnp-webserver-post test_webserver_post.c)
@@ -903,6 +925,7 @@ if(NOT UPNP_ENABLE_WEBSERVER)
 		test-upnp-soap-xml-escape
 		test-upnp-soap-action-error
 		test-upnp-http-headers
+		test-upnp-http-transfer-encoding
 	)
 		foreach(_variant IN ITEMS ${_test} ${_test}-static)
 			if(TARGET ${_variant})
