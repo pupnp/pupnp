@@ -2028,17 +2028,61 @@ parse_status_t parser_get_entity_read_method(http_parser_t *parser)
 
 	/* * transfer-encoding -- used to indicate chunked data */
 	if (httpmsg_find_hdr(h_msg, HDR_TRANSFER_ENCODING, &hdr_value)) {
-		if (raw_find_str(&hdr_value, "chunked") >= 0) {
-			/* read method to use chunked transfer encoding */
-			parser->ent_position = ENTREAD_USING_CHUNKED;
-			UpnpPrintf(UPNP_INFO,
-				HTTP,
-				__FILE__,
-				__LINE__,
-				"Found Chunked Encoding ....\n");
+		/* Repeated field lines have been joined with a comma, so the
+		 * codings of the whole field are in here, in the order they
+		 * were applied.  chunked is the only one this side can undo,
+		 * and only the last coding frames the body (RFC 9112, 6.1). */
+		memptr coding = hdr_value;
+		int codings_under_it = 0;
+		size_t i = hdr_value.length;
 
-			return PARSE_CONTINUE_1;
+		while (i > 0 && hdr_value.buf[i - 1] != ',')
+			i--;
+		if (i > 0) {
+			codings_under_it = 1;
+			coding.buf = hdr_value.buf + i;
+			coding.length = hdr_value.length - i;
 		}
+		/* The whitespace around a list element is not part of it. */
+		while (coding.length > 0 &&
+			(*coding.buf == ' ' || *coding.buf == '\t')) {
+			coding.buf++;
+			coding.length--;
+		}
+		while (coding.length > 0 &&
+			(coding.buf[coding.length - 1] == ' ' ||
+				coding.buf[coding.length - 1] == '\t')) {
+			coding.length--;
+		}
+		if (memptr_cmp_nocase(&coding, "chunked") != 0) {
+			/* Nothing frames the body, so its length is unknown
+			 * whatever is done with the rest (RFC 9112, 6.3). */
+			parser->http_error_code = HTTP_BAD_REQUEST;
+			return PARSE_FAILURE;
+		}
+		if (codings_under_it) {
+			/* chunked frames the body, but undoing what is under
+			 * it is not implemented here. */
+			parser->http_error_code = HTTP_NOT_IMPLEMENTED;
+			return PARSE_FAILURE;
+		}
+		/* Transfer-Encoding overrides Content-Length, so a message with
+		 * both is framed in two ways, and recipients that disagree on
+		 * which one wins read a different number of messages from the
+		 * same bytes (RFC 9112, 6.3). */
+		if (httpmsg_find_hdr(h_msg, HDR_CONTENT_LENGTH, NULL)) {
+			parser->http_error_code = HTTP_BAD_REQUEST;
+			return PARSE_FAILURE;
+		}
+		/* read method to use chunked transfer encoding */
+		parser->ent_position = ENTREAD_USING_CHUNKED;
+		UpnpPrintf(UPNP_INFO,
+			HTTP,
+			__FILE__,
+			__LINE__,
+			"Found Chunked Encoding ....\n");
+
+		return PARSE_CONTINUE_1;
 	}
 	/* * use content length */
 	if (httpmsg_find_hdr(h_msg, HDR_CONTENT_LENGTH, &hdr_value)) {
