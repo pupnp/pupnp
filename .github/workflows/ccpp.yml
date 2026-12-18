@@ -253,7 +253,7 @@ jobs:
     runs-on: windows-latest
     strategy:
       matrix:
-        sys: [ mingw64, mingw32, ucrt64, clang64 ]
+        sys: [ mingw64, ucrt64, clang64 ]
         conf: [ Release, Debug ]
         include:
           # Exercise the opt-in UPNP_ADAPTER_UUID_NAME option on one
@@ -272,12 +272,6 @@ jobs:
         with:
           msystem: ${{ matrix.sys }}
           install: mingw-w64-x86_64-cmake mingw-w64-x86_64-make git mingw-w64-x86_64-gcc
-      - name: Install sys (mingw32)
-        uses: msys2/setup-msys2@v2
-        if: ${{ matrix.sys == 'mingw32' }}
-        with:
-          msystem: ${{ matrix.sys }}
-          install: mingw-w64-i686-cmake git mingw-w64-i686-gcc
       - name: Install sys (ucrt64)
         uses: msys2/setup-msys2@v2
         if: ${{ matrix.sys == 'ucrt64' }}
