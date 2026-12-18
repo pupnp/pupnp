@@ -67,6 +67,14 @@ Version 22.5.0
   reported as success with no root path, so configure_urlbase() passed
   a NULL path on and the device registration crashed.
 
+- PR #738: Reject a Transfer-Encoding that is not just chunked. The
+  parser took any Transfer-Encoding containing the string "chunked" as
+  chunked (chunkedx, x-chunked, "chunked, gzip") and accepted
+  Transfer-Encoding together with Content-Length, so two recipients
+  could frame the same bytes differently. Now a last coding other than
+  chunked, or both headers together, gives 400, and chunked with other
+  codings applied before it gives 501 (RFC 9112, 6.3).
+
 
 *******************************************************************************
 Version 22.4.1
