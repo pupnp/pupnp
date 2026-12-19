@@ -81,6 +81,13 @@ Version 22.5.0
   It now returns UPNP_E_NO_WEB_SERVER, like UpnpSetWebServerRootDir()
   and UpnpSetWebServerCorsString().
 
+- PR #741: Bound the host and port of a URL by the length given to
+  parse_uri(). parse_hostport() copied them up to the NUL of the
+  string, so a URL that is part of a larger buffer could take its port
+  or the ']' of its IPv6 address from the bytes after it, and a buffer
+  without a NUL was read past its end. No caller in the library passes
+  such a URL.
+
 
 *******************************************************************************
 Version 22.4.1
