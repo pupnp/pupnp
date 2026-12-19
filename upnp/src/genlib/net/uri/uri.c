@@ -324,6 +324,8 @@ int token_cmp(token *in1, token *in2)
 static int parse_hostport(
 	/*! [in] String of characters representing host and port. */
 	const char *in,
+	/*! [in] Maximum number of characters of the string to look at. */
+	size_t max,
 	/*! [out] Output parameter where the host and port are represented as
 	 * an internet address. */
 	unsigned short int defaultPort,
@@ -344,8 +346,13 @@ static int parse_hostport(
 
 	memset(out, 0, sizeof(hostport_type));
 	memset(workbuf, 0, sizeof(workbuf));
-	/* Work on a copy of the input string. */
-	strncpy(workbuf, in, sizeof(workbuf) - 1);
+	/* Work on a copy of the input string. The copy stops at the length
+	 * the caller gave: what follows it is not part of the URL, and may
+	 * not even belong to the buffer. */
+	if (max > sizeof(workbuf) - 1) {
+		max = sizeof(workbuf) - 1;
+	}
+	strncpy(workbuf, in, max);
 	c = workbuf;
 	if (*c == '[') {
 		/* IPv6 addresses are enclosed in square brackets. */
@@ -795,8 +802,10 @@ int parse_uri(const char *in, size_t max, uri_type *out)
 		if (token_string_casecmp(&out->scheme, "https") == 0) {
 			defaultPort = 443;
 		}
-		begin_path = parse_hostport(
-			&in[begin_hostport], defaultPort, &out->hostport);
+		begin_path = parse_hostport(&in[begin_hostport],
+			max - begin_hostport,
+			defaultPort,
+			&out->hostport);
 		if (begin_path >= 0) {
 			begin_path += (int)begin_hostport;
 		} else
