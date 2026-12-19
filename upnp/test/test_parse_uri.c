@@ -235,6 +235,56 @@ static int check_nul_terminates_uri(void)
 }
 
 /*
+ * parse_hostport() copied the host and port from the string up to its NUL,
+ * without regard to the length parse_uri() was given. A URL that is a part
+ * of a larger buffer then took its port, or the ']' of its IPv6 address,
+ * from the bytes that follow it, and the hostport token came out longer
+ * than the URL; with a buffer that is not NUL terminated the copy read past
+ * its end (CWE-125). The bytes after the length must not be looked at.
+ */
+static int check_length_bounds_hostport(void)
+{
+	uri_type url;
+	/* The length ends after "8080": the '9' is not part of the URL. */
+	static const char port[] = "http://192.0.2.1:80809/";
+	static const char port_url[] = "http://192.0.2.1:8080";
+	/* The length ends before the ']'. */
+	static const char ipv6[] = "http://[2001:db8::1]/";
+	static const char ipv6_url[] = "http://[2001:db8::1";
+	int ret;
+
+	ret = parse_uri(port, strlen(port_url), &url);
+	if (ret != HTTP_SUCCESS || url.hostport.port != 8080 ||
+		url.hostport.text.size != strlen("192.0.2.1:8080")) {
+		printf("%s:%d parse_uri('%s', %d) returned %d, port %d, "
+		       "hostport size %d -- expected port 8080 and size 14, "
+		       "the length must bound the host and port\n",
+			__FILE__,
+			__LINE__,
+			port,
+			(int)strlen(port_url),
+			ret,
+			(int)url.hostport.port,
+			(int)url.hostport.text.size);
+		return 1;
+	}
+	ret = parse_uri(ipv6, strlen(ipv6_url), &url);
+	if (ret != UPNP_E_INVALID_URL) {
+		printf("%s:%d parse_uri('%s', %d) returned %d, expected %d "
+		       "-- the ']' is past the length\n",
+			__FILE__,
+			__LINE__,
+			ipv6,
+			(int)strlen(ipv6_url),
+			ret,
+			UPNP_E_INVALID_URL);
+		return 1;
+	}
+
+	return 0;
+}
+
+/*
  * Regression test for PR #666: bytes from 0x80 to 0xFF in each part of a
  * URL reach the <ctype.h> calls of uri.c, which test_parse_uri_impl.c wraps
  * to count arguments outside the unsigned char range. The parse result does
@@ -313,6 +363,7 @@ int main(void)
 	failures += check_literal_ip_is_noop();
 	failures += check_resolve_hostport_localhost();
 	failures += check_nul_terminates_uri();
+	failures += check_length_bounds_hostport();
 	failures += check_high_bytes_ctype();
 
 #ifdef _WIN32
