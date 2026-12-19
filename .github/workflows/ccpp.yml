@@ -179,6 +179,7 @@ jobs:
   omnios:
     name: Build OmniOS - ${{ matrix.conf }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       matrix:
         os: [ ubuntu-latest ]
@@ -189,7 +190,9 @@ jobs:
       - uses: vmactions/omnios-vm@v1
         with:
           prepare: |
-            pkg install cmake gcc14 make
+            # cmake hangs with libuv 1.53.0, which starts processes with
+            # posix_spawn()
+            pkg install cmake gcc14 make ooce/library/libuv@1.51.0
           run: |
             cmake \
               ${{ env.cmake_common_flags }} \
