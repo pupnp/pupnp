@@ -4782,6 +4782,8 @@ int UpnpAddVirtualDir(
 		/* SDK is not initialized */
 		return UPNP_E_FINISH;
 	}
+	if (gInitFlags & UPNP_INIT_NO_WEB_SERVER)
+		return UPNP_E_NO_WEB_SERVER;
 
 	if (virtual_dir_name(newDirName, dirName) != UPNP_E_SUCCESS) {
 		return UPNP_E_INVALID_PARAM;
