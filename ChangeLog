@@ -75,6 +75,12 @@ Version 22.5.0
   chunked, or both headers together, gives 400, and chunked with other
   codings applied before it gives 501 (RFC 9112, 6.3).
 
+- PR #735: Reject virtual directories when the SDK runs without its
+  web server. After UpnpInit3() with UPNP_INIT_NO_WEB_SERVER,
+  UpnpAddVirtualDir() succeeded for a directory that was never served.
+  It now returns UPNP_E_NO_WEB_SERVER, like UpnpSetWebServerRootDir()
+  and UpnpSetWebServerCorsString().
+
 
 *******************************************************************************
 Version 22.4.1
