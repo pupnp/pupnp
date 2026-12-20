@@ -146,13 +146,13 @@ static int listen_any(unsigned short *bound)
 static size_t content_length(const char *buf)
 {
 	static const char name[] = "content-length:";
+	const size_t name_len = strlen(name);
 	const char *line = buf;
 
 	while ((line = strstr(line, "\r\n")) != NULL) {
 		line += 2;
-		if (strncasecmp(line, name, sizeof name - 1) == 0)
-			return (size_t)strtoul(
-				line + sizeof name - 1, NULL, 10);
+		if (strncasecmp(line, name, name_len) == 0)
+			return (size_t)strtoul(&line[name_len], NULL, 10);
 	}
 
 	return 0;
