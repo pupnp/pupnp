@@ -924,6 +924,7 @@ if(NOT UPNP_ENABLE_WEBSERVER)
 		test-upnp-gena-callback-hostname
 		test-upnp-gena-notify-sid
 		test-upnp-gena-notify-limits
+		test-upnp-gena-event-escape
 		test-upnp-webserver-backslash
 		test-upnp-gh-153
 		test-upnp-gh-325
