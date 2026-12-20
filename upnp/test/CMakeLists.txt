@@ -852,6 +852,24 @@ if(UPNP_BUILD_STATIC)
 	)
 endif()
 
+# The device wrote the values of the state variables into the property set of
+# an event notification without escaping.
+UPNP_Add_Unit_Test(test-upnp-gena-event-escape test_gena_event_escape.c)
+if(UPNP_BUILD_SHARED)
+	target_link_libraries(test-upnp-gena-event-escape PRIVATE
+		Threads::Threads
+		$<$<BOOL:${SOCKET_LIBRARY}>:${SOCKET_LIBRARY}>
+		$<$<BOOL:${NSL_LIBRARY}>:${NSL_LIBRARY}>
+	)
+endif()
+if(UPNP_BUILD_STATIC)
+	target_link_libraries(test-upnp-gena-event-escape-static PRIVATE
+		Threads::Threads
+		$<$<BOOL:${SOCKET_LIBRARY}>:${SOCKET_LIBRARY}>
+		$<$<BOOL:${NSL_LIBRARY}>:${NSL_LIBRARY}>
+	)
+endif()
+
 # A control point gave no RespNode for the SOAP faults with an error code from
 # 401 to 899, and took a fault with an error code outside that range for a
 # result (errorCode 0 for success).
