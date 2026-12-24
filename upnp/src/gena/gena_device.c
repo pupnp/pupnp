@@ -65,8 +65,6 @@
 #if EXCLUDE_GENA == 0
 	#ifdef INCLUDE_DEVICE_APIS
 
-		#include <assert.h>
-
 		#include "gena.h"
 		#include "httpreadwrite.h"
 		#include "posix_overwrites.h" // IWYU pragma: keep
@@ -366,6 +364,36 @@ static int genaNotify(
 }
 
 /*!
+ * \brief Hands the head of an event queue to the send thread pool, unless it
+ * is already there.
+ *
+ * Only the head of the queue is in the thread pool, marked with STALE_JOBID.
+ * When the pool is full the head stays in the queue unmarked, and the next
+ * call tries again. It must be called with the handle lock held.
+ *
+ * \return 0 on success, otherwise the error of ThreadPoolAdd().
+ */
+static int activateQueueHead(
+	/*! [in] Event queue of a subscription. */
+	LinkedList *outgoing)
+{
+	ListNode *node = ListHead(outgoing);
+	ThreadPoolJob *job;
+	int rc;
+
+	if (node == NULL)
+		return 0;
+	job = (ThreadPoolJob *)node->item;
+	if (job->jobId == STALE_JOBID)
+		return 0;
+	rc = ThreadPoolAdd(&gSendThreadPool, job, NULL);
+	if (rc == 0)
+		job->jobId = STALE_JOBID;
+
+	return rc;
+}
+
+/*!
  * \brief Thread job to Notify a control point.
  *
  * It validates the subscription and copies the subscription. Also make sure
@@ -439,17 +467,8 @@ static void genaNotifyThread(
 		ListNode *node = ListHead(&sub->outgoing);
 		if (node)
 			ListDelNode(&sub->outgoing, node, 1);
-		if (ListSize(&sub->outgoing) > 0) {
-			ThreadPoolJob *job;
-			ListNode *node = ListHead(&sub->outgoing);
-			job = (ThreadPoolJob *)node->item;
-			/* The new head of queue should not have already been
-			   added to the pool, else something is very wrong */
-			assert(job->jobId != STALE_JOBID);
-
-			ThreadPoolAdd(&gSendThreadPool, job, NULL);
-			job->jobId = STALE_JOBID;
-		}
+		/* If the pool is full, the next event tries again */
+		activateQueueHead(&sub->outgoing);
 	}
 
 	if (return_code == GENA_E_NOTIFY_UNACCEPTED_REMOVE_SUB)
@@ -514,17 +533,14 @@ ExitFunction:
 void freeSubscriptionQueuedEvents(subscription *sub)
 {
 	if (ListSize(&sub->outgoing) > 0) {
-		/* The first event is discarded without dealing
-		   notify_thread_struct: there is a mirror ThreadPool entry for
-		   this one, and it will take care of the refcount etc. Other
-		   entries must be fully cleaned-up here */
-		int first = 1;
+		/* An event that is in the thread pool is discarded without
+		   dealing notify_thread_struct: the ThreadPool entry will take
+		   care of the refcount etc. Other entries must be fully
+		   cleaned-up here */
 		ListNode *node = ListHead(&sub->outgoing);
 		while (node) {
 			ThreadPoolJob *job = (ThreadPoolJob *)node->item;
-			if (first) {
-				first = 0;
-			} else {
+			if (job->jobId != STALE_JOBID) {
 				free_notify_struct(
 					(notify_thread_struct *)job->arg);
 			}
@@ -912,7 +928,7 @@ static int genaNotifyAllCommon(UpnpDevice_Handle device_handle,
 			finger = GetFirstSubscription(service);
 			while (finger) {
 				ThreadPoolJob *job = NULL;
-				ListNode *node;
+				int rc;
 
 				thread_s = (notify_thread_struct *)malloc(
 					sizeof(notify_thread_struct));
@@ -948,26 +964,18 @@ static int genaNotifyAllCommon(UpnpDevice_Handle device_handle,
 				TPJobInit(job, genaNotifyThread, thread_s);
 				TPJobSetFreeFunction(job, free_notify_struct);
 				TPJobSetPriority(job, MED_PRIORITY);
-				node = ListAddTail(&finger->outgoing, job);
+				ListAddTail(&finger->outgoing, job);
 
-				/* If there is only one element on the list
-				   (which we just
-				   added), need to kickstart the threadpool */
-				if (ListSize(&finger->outgoing) == 1) {
-					ret = ThreadPoolAdd(
-						&gSendThreadPool, job, NULL);
-					if (ret != 0) {
-						line = __LINE__;
-						if (ret == EOUTOFMEM) {
-							line = __LINE__;
-							ret = UPNP_E_OUTOF_MEMORY;
-						}
-						break;
-					}
-					if (node) {
-						((ThreadPoolJob *)(node->item))
-							->jobId = STALE_JOBID;
-					}
+				/* If no event of this subscription is in the
+				   thread pool, need to kickstart it. On failure
+				   the event stays queued, and the other
+				   subscriptions still get theirs */
+				rc = activateQueueHead(&finger->outgoing);
+				if (rc != 0) {
+					line = __LINE__;
+					ret = rc == EOUTOFMEM
+						      ? UPNP_E_OUTOF_MEMORY
+						      : rc;
 				}
 				finger = GetNextSubscription(service, finger);
 			}

@@ -24,11 +24,17 @@ extern "C" {
 #if defined(INCLUDE_DEVICE_APIS) && EXCLUDE_GENA == 0
 
 // A queued event as genaInitNotifyCommon() stores it: a heap-allocated
-// ThreadPoolJob. freeSubscriptionQueuedEvents() frees the job itself, and
-// looks at job->arg only for the entries after the first.
+// ThreadPoolJob, marked as being in the thread pool (STALE_JOBID in
+// gena_device.c). freeSubscriptionQueuedEvents() frees the job itself, and
+// looks at job->arg only for the entries without that mark.
 static ThreadPoolJob *new_queued_job()
 {
-	return static_cast<ThreadPoolJob *>(calloc(1, sizeof(ThreadPoolJob)));
+	ThreadPoolJob *job =
+		static_cast<ThreadPoolJob *>(calloc(1, sizeof(ThreadPoolJob)));
+
+	if (job)
+		job->jobId = INVALID_JOB_ID - 1;
+	return job;
 }
 
 TEST(FreeSubscription, releases_the_nodes_its_event_queue_recycled)
