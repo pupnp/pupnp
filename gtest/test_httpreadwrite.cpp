@@ -1088,7 +1088,115 @@ TEST_P(InvalidContentLengthTestSuite, StreamingResponseIsRejected)
 
 INSTANTIATE_TEST_SUITE_P(Values,
 	InvalidContentLengthTestSuite,
-	::testing::Values("abc", "", "-1", "5x"));
+	::testing::Values("abc", "", "-1", "5x", "+5", "-0", "\v5"));
+
+// A chunk size was read with strtol() in base 16, which also takes a sign and
+// a "0x" prefix. RFC 9112 7.1 allows hex digits only, and a recipient that
+// stops at the first character that is not one reads "0x5" as the last chunk
+// and the chunk data as the next message.
+class ChunkSizeTestSuite : public ::testing::TestWithParam<const char *>
+{
+protected:
+	int sv[2]{-1, -1};
+
+	void SetUp() override
+	{
+		ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, sv), 0);
+	}
+
+	void TearDown() override
+	{
+		if (sv[0] >= 0)
+			close(sv[0]);
+		if (sv[1] >= 0)
+			close(sv[1]);
+	}
+
+	// Sends the start line and the chunked body given by the parameter to
+	// http_RecvMessage(), and leaves the decoded body in entity.
+	int recvChunked(const char *start_line, int *http_err)
+	{
+		std::string msg = std::string(start_line) +
+				  "\r\n"
+				  "Host: 127.0.0.1:49152\r\n"
+				  "Transfer-Encoding: chunked\r\n"
+				  "\r\n" +
+				  GetParam();
+
+		EXPECT_EQ(write(sv[1], msg.data(), msg.size()),
+			static_cast<ssize_t>(msg.size()));
+		close(sv[1]);
+		sv[1] = -1;
+
+		SOCKINFO info{};
+		info.socket = sv[0];
+
+		http_parser_t parser{};
+		int timeout = 5;
+		http_method_t request_method = start_line[0] == 'H'
+						       ? HTTPMETHOD_GET
+						       : HTTPMETHOD_UNKNOWN;
+		int ret = http_RecvMessage(
+			&info, &parser, request_method, &timeout, http_err);
+
+		if (ret == UPNP_E_SUCCESS)
+			entity.assign(parser.msg.entity.buf,
+				parser.msg.entity.length);
+		httpmsg_destroy(&parser.msg);
+
+		return ret;
+	}
+
+	std::string entity;
+};
+
+using InvalidChunkSizeTestSuite = ChunkSizeTestSuite;
+
+TEST_P(InvalidChunkSizeTestSuite, RequestIsRejectedWithBadRequest)
+{
+	int http_err = 0;
+
+	EXPECT_EQ(recvChunked("NOTIFY /upnp/event HTTP/1.1", &http_err),
+		UPNP_E_BAD_HTTPMSG);
+	EXPECT_EQ(http_err, HTTP_BAD_REQUEST);
+}
+
+TEST_P(InvalidChunkSizeTestSuite, ResponseIsRejected)
+{
+	int http_err = 0;
+
+	EXPECT_EQ(
+		recvChunked("HTTP/1.1 200 OK", &http_err), UPNP_E_BAD_HTTPMSG);
+}
+
+INSTANTIATE_TEST_SUITE_P(Bodies,
+	InvalidChunkSizeTestSuite,
+	::testing::Values("0x5\r\nHELLO\r\n0\r\n\r\n",
+		"0X5\r\nHELLO\r\n0\r\n\r\n",
+		"+5\r\nHELLO\r\n0\r\n\r\n",
+		"5\r\nHELLO\r\n0x0\r\n\r\n",
+		"5\r\nHELLO\r\n+0\r\n\r\n",
+		"5\r\nHELLO\r\n-0\r\n\r\n",
+		"5x\r\nHELLO\r\n0\r\n\r\n"));
+
+using ValidChunkSizeTestSuite = ChunkSizeTestSuite;
+
+TEST_P(ValidChunkSizeTestSuite, IsAccepted)
+{
+	int http_err = 0;
+
+	EXPECT_EQ(recvChunked("NOTIFY /upnp/event HTTP/1.1", &http_err),
+		UPNP_E_SUCCESS);
+	EXPECT_EQ(entity, "HELLO WORLD");
+}
+
+INSTANTIATE_TEST_SUITE_P(Bodies,
+	ValidChunkSizeTestSuite,
+	::testing::Values("b\r\nHELLO WORLD\r\n0\r\n\r\n",
+		"B\r\nHELLO WORLD\r\n0\r\n\r\n",
+		"000b\r\nHELLO WORLD\r\n000\r\n\r\n",
+		"b;name=value\r\nHELLO WORLD\r\n0;last\r\n\r\n",
+		"5\r\nHELLO\r\n6\r\n WORLD\r\n0\r\n\r\n"));
 
 // regression: GHSA-v5wv-qg6r-f87r
 // Chunked framing escaped both size limits. Trailer headers are parsed at
