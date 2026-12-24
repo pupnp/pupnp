@@ -795,6 +795,36 @@ static UPNP_INLINE parse_status_t match_raw_value(
 }
 
 /************************************************************************
+ * Function: is_number
+ *
+ * Parameters:
+ *	IN const memptr* text ;	Characters to be checked
+ *	IN int base :		Base of the number;
+ *				valid values: 10 or 16
+ *
+ * Description: Tells if the text is made of digits of the base only.
+ *	strtol() and strtoll() also take leading whitespace, a sign and, in
+ *	base 16, a "0x" prefix. None of these is allowed in a Content-Length
+ *	(RFC 9110, 8.6) or in a chunk size (RFC 9112, 7.1).
+ *
+ * Returns:
+ *	 1 if the text is a number, 0 if not
+ ************************************************************************/
+static UPNP_INLINE int is_number(const memptr *text, int base)
+{
+	size_t i;
+	int c;
+
+	for (i = (size_t)0; i < text->length; i++) {
+		c = (unsigned char)text->buf[i];
+		if (base == 16 ? !isxdigit(c) : !isdigit(c))
+			return 0;
+	}
+
+	return text->length > (size_t)0;
+}
+
+/************************************************************************
  * Function: match_int
  *
  * Parameters:
@@ -831,7 +861,8 @@ static UPNP_INLINE parse_status_t match_int(
 			num = strtol(token.buf, &end_ptr, base);
 			/* all and only those chars in token should be used for
 			 * num */
-			if (num < 0 || num > INT_MAX ||
+			if (!is_number(&token, base) || num < 0 ||
+				num > INT_MAX ||
 				end_ptr != token.buf + token.length ||
 				((num == LONG_MIN || num == LONG_MAX) &&
 					(errno == ERANGE))) {
@@ -2088,20 +2119,12 @@ parse_status_t parser_get_entity_read_method(http_parser_t *parser)
 	if (httpmsg_find_hdr(h_msg, HDR_CONTENT_LENGTH, &hdr_value)) {
 		int length = raw_to_int(&hdr_value, 10);
 
-		if (length < 0) {
-			size_t i = 0;
-
-			/* Digits only but too large: content_length becomes
-			 * the largest value, which g_maxContentLength rejects.
-			 * Anything else is not a length (RFC 9112 6.3). */
-			while (i < hdr_value.length &&
-				hdr_value.buf[i] >= '0' &&
-				hdr_value.buf[i] <= '9')
-				i++;
-			if (hdr_value.length == 0 || i < hdr_value.length) {
-				parser->http_error_code = HTTP_BAD_REQUEST;
-				return PARSE_FAILURE;
-			}
+		/* Digits only but too large: content_length becomes the
+		 * largest value, which g_maxContentLength rejects. Anything
+		 * else is not a length (RFC 9112 6.3). */
+		if (length < 0 && !is_number(&hdr_value, 10)) {
+			parser->http_error_code = HTTP_BAD_REQUEST;
+			return PARSE_FAILURE;
 		}
 		parser->content_length = (unsigned int)length;
 		parser->ent_position = ENTREAD_USING_CLEN;
@@ -2378,7 +2401,7 @@ int raw_to_int(memptr *raw_value, int base)
 	long long num;
 	char *end_ptr;
 
-	if (raw_value->length == (size_t)0)
+	if (!is_number(raw_value, base))
 		return -1;
 	errno = 0;
 	num = strtoll(raw_value->buf, &end_ptr, base);
