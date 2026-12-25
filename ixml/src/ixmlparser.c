@@ -1404,49 +1404,57 @@ static int Parser_processCDSect(
 	IXML_Node *node)
 {
 	char *pEnd;
-	size_t tokenLength = (size_t)0;
-	char *pCDataStart;
-	int found_cdend = 0;
-	int isXMLchar = 0;
+	char *pCur;
+	char *pDst;
+	int c;
+	ptrdiff_t cLen = 0;
 
 	if (*pSrc == NULL) {
 		return IXML_FAILED;
 	}
-	pCDataStart = *pSrc + strlen(CDSTART);
-	pEnd = pCDataStart;
-	while ((isXMLchar = Parser_isXmlChar((int)*pEnd)) && (*pEnd != '\0')) {
-		if (strncmp(pEnd, CDEND, strlen(CDEND)) == 0) {
-			found_cdend = 1;
-			break;
+	pCur = *pSrc + strlen(CDSTART);
+	pEnd = strstr(pCur, CDEND);
+	if (pEnd == NULL) {
+		return IXML_SYNTAX_ERR;
+	}
+	/* No character gets longer when it is copied, see below. */
+	node->nodeValue = (char *)malloc((size_t)(pEnd - pCur) + (size_t)1);
+	if (node->nodeValue == NULL) {
+		return IXML_INSUFFICIENT_MEMORY;
+	}
+	pDst = node->nodeValue;
+	while (pCur < pEnd) {
+		/* A CDATA section has no references, '&' is just a character.
+		 */
+		if (*pCur == '&') {
+			c = '&';
+			cLen = 1;
 		} else {
-			pEnd++;
+			c = Parser_getChar(pCur, &cLen);
 		}
-	}
-	if (!isXMLchar) {
-		return IXML_SYNTAX_ERR;
-	}
-	if ((*pEnd != '\0') && found_cdend) {
-		tokenLength = (size_t)pEnd - (size_t)pCDataStart;
-		node->nodeValue = (char *)malloc(tokenLength + (size_t)1);
-		if (node->nodeValue == NULL) {
-			return IXML_INSUFFICIENT_MEMORY;
+		if (c <= 0) {
+			return IXML_SYNTAX_ERR;
 		}
-		strncpy(node->nodeValue, pCDataStart, tokenLength);
-		node->nodeValue[tokenLength] = '\0';
+		if (cLen == 1) {
+			*pDst++ = (char)c;
+		} else {
+			pDst += Parser_intToUTF8(c, pDst);
+		}
+		pCur += cLen;
+	}
+	*pDst = '\0';
 
-		node->nodeName = safe_strdup(CDATANODENAME);
-		if (node->nodeName == NULL) {
-			/* no need to free node->nodeValue at all, because node
-			 * contents will be freed by the main loop. */
-			return IXML_INSUFFICIENT_MEMORY;
-		}
-
-		node->nodeType = eCDATA_SECTION_NODE;
-		*pSrc = pEnd + strlen(CDEND);
-		return IXML_SUCCESS;
-	} else {
-		return IXML_SYNTAX_ERR;
+	node->nodeName = safe_strdup(CDATANODENAME);
+	if (node->nodeName == NULL) {
+		/* no need to free node->nodeValue at all, because node
+		 * contents will be freed by the main loop. */
+		return IXML_INSUFFICIENT_MEMORY;
 	}
+
+	node->nodeType = eCDATA_SECTION_NODE;
+	*pSrc = pEnd + strlen(CDEND);
+
+	return IXML_SUCCESS;
 }
 
 /*!
