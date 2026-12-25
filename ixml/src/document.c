@@ -55,39 +55,6 @@ void ixmlDocument_free(IXML_Document *doc)
 	}
 }
 
-/*!
- * Sets the owner document of nodeptr, of its descendants and of its following
- * siblings. Iterative, so a deeply nested tree cannot overflow the stack.
- *
- * Internal function called by ixmlDocument_importNode
- */
-static void ixmlDocument_setOwnerDocument(
-	/*! [in] The document node. */
-	IXML_Document *doc,
-	/*! [in] The first node to update. */
-	IXML_Node *nodeptr)
-{
-	IXML_Node *fence;
-	IXML_Node *node;
-
-	if (!nodeptr)
-		return;
-	fence = nodeptr->parentNode;
-	node = nodeptr;
-	while (node) {
-		node->ownerDocument = doc;
-		if (node->firstChild) {
-			node = node->firstChild;
-		} else {
-			while (node && node != fence && !node->nextSibling)
-				node = node->parentNode;
-			if (!node || node == fence)
-				return;
-			node = node->nextSibling;
-		}
-	}
-}
-
 int ixmlDocument_importNode(
 	IXML_Document *doc, IXML_Node *importNode, int deep, IXML_Node **rtNode)
 {
@@ -110,7 +77,7 @@ int ixmlDocument_importNode(
 		return IXML_FAILED;
 	}
 
-	ixmlDocument_setOwnerDocument(doc, newNode);
+	ixmlNode_setOwnerDocument(newNode, doc);
 	*rtNode = newNode;
 
 	return IXML_SUCCESS;

@@ -115,6 +115,16 @@ typedef struct _Parser
 } Parser;
 
 /*!
+ * \brief Sets the owner document of a node, of its descendants, of its
+ * following siblings, and of the attributes of all of them.
+ */
+void ixmlNode_setOwnerDocument(
+	/*! [in] The first node to update, may be NULL. */
+	IXML_Node *nodeptr,
+	/*! [in] The owner document. */
+	IXML_Document *doc);
+
+/*!
  * \brief Check to see whether name is a valid xml name.
  */
 int Parser_isValidXmlName(
