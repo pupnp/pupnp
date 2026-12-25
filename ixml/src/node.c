@@ -408,6 +408,33 @@ IXML_Document *ixmlNode_getOwnerDocument(IXML_Node *nodeptr)
 	}
 }
 
+/* Iterative, so a deeply nested tree cannot overflow the stack. */
+void ixmlNode_setOwnerDocument(IXML_Node *nodeptr, IXML_Document *doc)
+{
+	IXML_Node *fence;
+	IXML_Node *node;
+	IXML_Node *attr;
+
+	if (!nodeptr)
+		return;
+	fence = nodeptr->parentNode;
+	node = nodeptr;
+	while (node) {
+		node->ownerDocument = doc;
+		for (attr = node->firstAttr; attr; attr = attr->nextSibling)
+			attr->ownerDocument = doc;
+		if (node->firstChild) {
+			node = node->firstChild;
+		} else {
+			while (node && node != fence && !node->nextSibling)
+				node = node->parentNode;
+			if (!node || node == fence)
+				return;
+			node = node->nextSibling;
+		}
+	}
+}
+
 /*!
  * \brief Check if ancestorNode is toFind itself or an ancestor of toFind.
  *
@@ -567,8 +594,10 @@ int ixmlNode_insertBefore(
 	if (ixmlNode_isAncestor(newChild, nodeptr)) {
 		return IXML_HIERARCHY_REQUEST_ERR;
 	}
-	/* if newChild was created from a different document */
-	if (nodeptr->ownerDocument != newChild->ownerDocument) {
+	/* if newChild was created from a different document (a clone has no
+	 * owner document until it is inserted) */
+	if (newChild->ownerDocument &&
+		nodeptr->ownerDocument != newChild->ownerDocument) {
 		return IXML_WRONG_DOCUMENT_ERR;
 	}
 	/* if refChild is not a child of nodeptr (a NULL refChild appends) */
@@ -583,6 +612,10 @@ int ixmlNode_insertBefore(
 		if (newChild->parentNode) {
 			ixmlNode_removeChild(
 				newChild->parentNode, newChild, &newChild);
+		}
+		if (!newChild->ownerDocument) {
+			ixmlNode_setOwnerDocument(
+				newChild, nodeptr->ownerDocument);
 		}
 		newChild->nextSibling = refChild;
 		if (refChild->prevSibling) {
@@ -620,8 +653,10 @@ int ixmlNode_replaceChild(IXML_Node *nodeptr,
 	if (ixmlNode_allowChildren(nodeptr, newChild) == 0) {
 		return IXML_HIERARCHY_REQUEST_ERR;
 	}
-	/* if newChild was created from a different document */
-	if (nodeptr->ownerDocument != newChild->ownerDocument) {
+	/* if newChild was created from a different document (a clone has no
+	 * owner document until it is inserted) */
+	if (newChild->ownerDocument &&
+		nodeptr->ownerDocument != newChild->ownerDocument) {
 		return IXML_WRONG_DOCUMENT_ERR;
 	}
 	/* if refChild is not a child of nodeptr */
@@ -703,9 +738,12 @@ int ixmlNode_appendChildAfter(
 	if (newChild->parentNode) {
 		ixmlNode_removeChild(newChild->parentNode, newChild, &newChild);
 	}
+	if (!newChild->ownerDocument) {
+		/* A clone: its descendants have no owner document either. */
+		ixmlNode_setOwnerDocument(newChild, nodeptr->ownerDocument);
+	}
 	/* set the parent node pointer */
 	newChild->parentNode = nodeptr;
-	newChild->ownerDocument = nodeptr->ownerDocument;
 	/* if the first child */
 	if (!nodeptr->firstChild) {
 		nodeptr->firstChild = newChild;
@@ -1008,6 +1046,7 @@ static int ixmlNode_cloneAttrList(
 			return IXML_INSUFFICIENT_MEMORY;
 		}
 		ac->parentNode = dest;
+		((IXML_Attr *)ac)->ownerElement = (IXML_Element *)dest;
 		if (prevAttr) {
 			prevAttr->nextSibling = ac;
 			ac->prevSibling = prevAttr;
@@ -1146,8 +1185,13 @@ static IXML_Node *ixmlNode_cloneNodeTree(
 		newNode = ixmlNode_cloneSingleNode(nodeptr);
 		break;
 	case eATTRIBUTE_NODE:
+		newNode = ixmlNode_cloneNodeTreeRecursive(nodeptr, deep);
+		break;
+
 	case eDOCUMENT_NODE:
 		newNode = ixmlNode_cloneNodeTreeRecursive(nodeptr, deep);
+		/* The new document owns itself and the nodes cloned into it. */
+		ixmlNode_setOwnerDocument(newNode, (IXML_Document *)newNode);
 		break;
 	case eINVALID_NODE:
 	case eENTITY_REFERENCE_NODE:

@@ -245,13 +245,16 @@ static int ixmlElement_setAttributeNode_common(
 	if (!element || !newAttr) {
 		return IXML_INVALID_PARAMETER;
 	}
-	if (newAttr->n.ownerDocument != element->n.ownerDocument) {
+	/* a cloned attribute has no owner document until it is inserted */
+	if (newAttr->n.ownerDocument &&
+		newAttr->n.ownerDocument != element->n.ownerDocument) {
 		return IXML_WRONG_DOCUMENT_ERR;
 	}
 	if (newAttr->ownerElement && newAttr->ownerElement != element) {
 		return IXML_INUSE_ATTRIBUTE_ERR;
 	}
 	newAttr->ownerElement = element;
+	newAttr->n.ownerDocument = element->n.ownerDocument;
 	node = &newAttr->n;
 	for (attrNode = element->n.firstAttr; attrNode;
 		attrNode = attrNode->nextSibling) {
