@@ -777,7 +777,7 @@ static void Parser_clearTokenBuf(
 }
 
 /*!
- * \brief In UTF-8, characters are encoded using sequences of 1 to 6 octets.
+ * \brief In UTF-8, characters are encoded using sequences of 1 to 4 octets.
  * This functions will return a UTF-8 character value and its octets number.
  *
  * \return The UTF-8 character converted to an int (32 bits).
@@ -796,40 +796,23 @@ static int Parser_UTF8ToInt(
 		/* if c<=127, c is just the character. */
 		*len = 1;
 		return c;
-	} else if ((c & 0xE0) == 0xC0 && (s[1] & 0xc0) == 0x80) {
+	} else if ((c & 0xE0) == 0xC0 && c >= 0xC2 && (s[1] & 0xc0) == 0x80) {
 		/* a sequence of 110xxxxx and 10xxxxxx? */
 		*len = 2;
 		return ((c & 0x1f) << 6) | (s[1] & 0x3f);
 	} else if ((c & 0xF0) == 0xE0 && (s[1] & 0xc0) == 0x80 &&
-		   (s[2] & 0xc0) == 0x80) {
+		   (c > 0xE0 || s[1] >= 0xA0) && (s[2] & 0xc0) == 0x80) {
 		/* a sequence of 1110xxxx,10xxxxxx and 10xxxxxx ? */
 		*len = 3;
 		return ((c & 0x0f) << 12) | ((s[1] & 0x3f) << 6) |
 		       (s[2] & 0x3f);
 	} else if ((c & 0xf8) == 0xf0 && (s[1] & 0xc0) == 0x80 &&
-		   (s[2] & 0xc0) == 0x80 && (s[3] & 0xc0) == 0x80) {
+		   (c > 0xF0 || s[1] >= 0x90) && (s[2] & 0xc0) == 0x80 &&
+		   (s[3] & 0xc0) == 0x80) {
 		/* a sequence of 11110xxx,10xxxxxx,10xxxxxx and 10xxxxxx ? */
 		*len = 4;
 		return ((c & 0x07) << 18) | ((s[1] & 0x3f) << 12) |
 		       ((s[2] & 0x3f) << 6) | (s[3] & 0x3f);
-	} else if ((c & 0xfc) == 0xf8 && (s[1] & 0xc0) == 0x80 &&
-		   (s[2] & 0xc0) == 0x80 && (s[3] & 0xc0) == 0x80 &&
-		   (s[4] & 0xc0) == 0x80) {
-		/* a sequence of 111110xx,10xxxxxx,10xxxxxx,10xxxxxx,10xxxxxx ?
-		 */
-		*len = 5;
-		return ((c & 0x03) << 24) | ((s[1] & 0x3f) << 18) |
-		       ((s[2] & 0x3f) << 12) | ((s[3] & 0x3f) << 6) |
-		       (s[4] & 0x3f);
-	} else if ((c & 0xfe) == 0xfc && (s[1] & 0xc0) == 0x80 &&
-		   (s[2] & 0xc0) == 0x80 && (s[3] & 0xc0) == 0x80 &&
-		   (s[4] & 0xc0) == 0x80 && (s[5] & 0xc0) == 0x80) {
-		/* a sequence of 1111110x,10xxxxxx,10xxxxxx,10xxxxxx,10xxxxxx
-		 * and 10xxxxxx ? */
-		*len = 6;
-		return ((c & 0x01) << 30) | ((s[1] & 0x3f) << 24) |
-		       ((s[2] & 0x3f) << 18) | ((s[3] & 0x3f) << 12) |
-		       ((s[4] & 0x3f) << 6) | (s[5] & 0x3f);
 	} else {
 		/* none of above, error */
 		int ret = 0;
@@ -935,7 +918,7 @@ static int Parser_getChar(
 
 	*cLen = 0;
 	if (*src != '&') {
-		if (*src > 0 && Parser_isXmlChar((int)*src)) {
+		if ((unsigned char)*src <= 127 && Parser_isXmlChar((int)*src)) {
 			*cLen = 1;
 			ret = *src;
 			goto ExitFunction;
@@ -1421,49 +1404,57 @@ static int Parser_processCDSect(
 	IXML_Node *node)
 {
 	char *pEnd;
-	size_t tokenLength = (size_t)0;
-	char *pCDataStart;
-	int found_cdend = 0;
-	int isXMLchar = 0;
+	char *pCur;
+	char *pDst;
+	int c;
+	ptrdiff_t cLen = 0;
 
 	if (*pSrc == NULL) {
 		return IXML_FAILED;
 	}
-	pCDataStart = *pSrc + strlen(CDSTART);
-	pEnd = pCDataStart;
-	while ((isXMLchar = Parser_isXmlChar((int)*pEnd)) && (*pEnd != '\0')) {
-		if (strncmp(pEnd, CDEND, strlen(CDEND)) == 0) {
-			found_cdend = 1;
-			break;
+	pCur = *pSrc + strlen(CDSTART);
+	pEnd = strstr(pCur, CDEND);
+	if (pEnd == NULL) {
+		return IXML_SYNTAX_ERR;
+	}
+	/* No character gets longer when it is copied, see below. */
+	node->nodeValue = (char *)malloc((size_t)(pEnd - pCur) + (size_t)1);
+	if (node->nodeValue == NULL) {
+		return IXML_INSUFFICIENT_MEMORY;
+	}
+	pDst = node->nodeValue;
+	while (pCur < pEnd) {
+		/* A CDATA section has no references, '&' is just a character.
+		 */
+		if (*pCur == '&') {
+			c = '&';
+			cLen = 1;
 		} else {
-			pEnd++;
+			c = Parser_getChar(pCur, &cLen);
 		}
-	}
-	if (!isXMLchar) {
-		return IXML_SYNTAX_ERR;
-	}
-	if ((*pEnd != '\0') && found_cdend) {
-		tokenLength = (size_t)pEnd - (size_t)pCDataStart;
-		node->nodeValue = (char *)malloc(tokenLength + (size_t)1);
-		if (node->nodeValue == NULL) {
-			return IXML_INSUFFICIENT_MEMORY;
+		if (c <= 0) {
+			return IXML_SYNTAX_ERR;
 		}
-		strncpy(node->nodeValue, pCDataStart, tokenLength);
-		node->nodeValue[tokenLength] = '\0';
+		if (cLen == 1) {
+			*pDst++ = (char)c;
+		} else {
+			pDst += Parser_intToUTF8(c, pDst);
+		}
+		pCur += cLen;
+	}
+	*pDst = '\0';
 
-		node->nodeName = safe_strdup(CDATANODENAME);
-		if (node->nodeName == NULL) {
-			/* no need to free node->nodeValue at all, because node
-			 * contents will be freed by the main loop. */
-			return IXML_INSUFFICIENT_MEMORY;
-		}
-
-		node->nodeType = eCDATA_SECTION_NODE;
-		*pSrc = pEnd + strlen(CDEND);
-		return IXML_SUCCESS;
-	} else {
-		return IXML_SYNTAX_ERR;
+	node->nodeName = safe_strdup(CDATANODENAME);
+	if (node->nodeName == NULL) {
+		/* no need to free node->nodeValue at all, because node
+		 * contents will be freed by the main loop. */
+		return IXML_INSUFFICIENT_MEMORY;
 	}
+
+	node->nodeType = eCDATA_SECTION_NODE;
+	*pSrc = pEnd + strlen(CDEND);
+
+	return IXML_SUCCESS;
 }
 
 /*!
