@@ -369,7 +369,7 @@ IXML_Node *ixmlNode_getLastChild(IXML_Node *nodeptr)
 	IXML_Node *next;
 
 	if (nodeptr) {
-		prev = nodeptr;
+		prev = NULL;
 		next = nodeptr->firstChild;
 		while (next) {
 			prev = next;
