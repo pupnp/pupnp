@@ -4139,6 +4139,7 @@ int UpnpGetIfInfo(const char *IfName)
 	struct in6_addr v6ulagua_addr = IN6ADDR_ANY_INIT;
 	unsigned v6_prefix = 0;
 	unsigned v6ulagua_prefix = 0;
+	int need_link = 0;
 	int ifname_found = 0;
 	int valid_v4_addr_found = 0;
 	int valid_v6_addr_found = 0;
@@ -4169,6 +4170,23 @@ int UpnpGetIfInfo(const char *IfName)
 			"getifaddrs failed to find list of addresses\n");
 		return UPNP_E_INIT;
 	}
+	/* When auto-selecting, prefer the interfaces with link, if one of them
+	 * has an IPv4 address: nothing sent on an interface without carrier
+	 * arrives. Otherwise use what there is, since the link may still come
+	 * up. */
+	if (IfName == NULL) {
+		for (ifa = ifap; ifa != NULL; ifa = ifa->ifa_next) {
+			if (ifa->ifa_addr &&
+				ifa->ifa_addr->sa_family == AF_INET &&
+				(ifa->ifa_flags & IFF_UP) &&
+				(ifa->ifa_flags & IFF_RUNNING) &&
+				(ifa->ifa_flags & IFF_MULTICAST) &&
+				!(ifa->ifa_flags & IFF_LOOPBACK)) {
+				need_link = 1;
+				break;
+			}
+		}
+	}
 	/* cycle through available interfaces and their addresses. */
 	for (ifa = ifap; ifa != NULL; ifa = ifa->ifa_next) {
 		/* Skip DOWN interfaces and interfaces without address (e.g.
@@ -4188,6 +4206,9 @@ int UpnpGetIfInfo(const char *IfName)
 		 * without MULTICAST — SSDP discovery will not work on it, but
 		 * the rest of the UPnP stack will. */
 		if (IfName == NULL && !(ifa->ifa_flags & IFF_MULTICAST)) {
+			continue;
+		}
+		if (need_link && !(ifa->ifa_flags & IFF_RUNNING)) {
 			continue;
 		}
 		if (ifname_found == 0) {
