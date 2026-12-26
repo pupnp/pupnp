@@ -120,6 +120,32 @@ if (NOT WIN32 AND UPNP_BUILD_STATIC)
 	)
 endif()
 
+# regression test: UpnpGetIfInfo(NULL) must prefer an interface with link;
+# wraps getifaddrs() through the GNU ld/lld --wrap option, so Linux only, and
+# internal, so static only.
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND UPNP_BUILD_STATIC)
+	add_executable(test_upnpapi_getifinfo-static test_upnpapi_getifinfo.cpp)
+	target_link_libraries(test_upnpapi_getifinfo-static
+		PRIVATE upnp_static GTest::gtest)
+	target_link_options(test_upnpapi_getifinfo-static PRIVATE
+		-Wl,--wrap=getifaddrs,--wrap=freeifaddrs
+	)
+	target_include_directories(test_upnpapi_getifinfo-static PRIVATE
+		${CMAKE_CURRENT_SOURCE_DIR}/../upnp/src/inc/
+		${CMAKE_CURRENT_SOURCE_DIR}/../upnp/src/threadutil/
+	)
+	if(HAVE_MACRO_PREFIX_MAP)
+		target_compile_options(test_upnpapi_getifinfo-static
+			PRIVATE -fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=
+		)
+	endif()
+	gtest_add_tests(
+		TARGET test_upnpapi_getifinfo-static
+		TEST_PREFIX test-upnp-
+		TEST_SUFFIX -static
+	)
+endif()
+
 # regression test for issue #395 — sock_write must not pass MSG_DONTROUTE to
 # send() on TCP sockets; sock_write() is an internal symbol (hidden visibility
 # in the shared library) so only the static variant is built.
