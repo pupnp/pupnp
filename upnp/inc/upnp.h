@@ -561,7 +561,7 @@ extern "C" {
 UPNP_EXPORT_SPEC int UpnpInit2(
 	/*! The interface name to use by the UPnP SDK operations.
 	 * Examples: "eth0", "xl0", "Local Area Connection", \c NULL to
-	 * use the first suitable interface. */
+	 * use the first suitable interface, one with link if possible. */
 	const char *IfName,
 	/*!  Local Port to listen for incoming connections.
 	 * \c 0 will pick an arbitrary free port. */
