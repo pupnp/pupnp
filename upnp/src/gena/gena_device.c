@@ -71,6 +71,7 @@
 		#include "ssdplib.h"
 		#include "statcodes.h"
 		#include "upnpapi.h"
+		#include "upnputil.h"
 		#include "uuid.h"
 
 		#define STALE_JOBID (INVALID_JOB_ID - 1)
@@ -1277,24 +1278,6 @@ static int create_url_list(
 	out->size = URLcount2;
 
 	return (int)URLcount2;
-}
-
-/*!
- * \brief Return 1 if addr is an RFC 1918 private address, 0 otherwise.
- */
-static int is_rfc1918_addr(struct in_addr addr)
-{
-	uint32_t a = ntohl(addr.s_addr);
-	/* 10.0.0.0/8 */
-	if ((a & 0xFF000000u) == 0x0A000000u)
-		return 1;
-	/* 172.16.0.0/12 */
-	if ((a & 0xFFF00000u) == 0xAC100000u)
-		return 1;
-	/* 192.168.0.0/16 */
-	if ((a & 0xFFFF0000u) == 0xC0A80000u)
-		return 1;
-	return 0;
 }
 
 /*!

@@ -37,6 +37,7 @@
  * \file
  */
 
+#include "UpnpInet.h"
 #include "upnp.h"
 #include <errno.h>
 
@@ -67,6 +68,13 @@ void namecopy(
 	char dest[NAME_SIZE],
 	/*! [in] input buffer. */
 	const char *src);
+
+/*!
+ * \brief Return 1 if addr is an RFC 1918 private address, 0 otherwise.
+ */
+int is_rfc1918_addr(
+	/*! [in] IPv4 address. */
+	struct in_addr addr);
 
 /*!
  * \brief Determine if the srclen passed in paramter is less than the

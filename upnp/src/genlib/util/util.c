@@ -67,3 +67,18 @@ void linecopylen(char dest[LINE_SIZE], const char *src, size_t srclen)
 	strncpy(dest, src, len);
 	dest[len] = '\0';
 }
+
+int is_rfc1918_addr(struct in_addr addr)
+{
+	uint32_t a = ntohl(addr.s_addr);
+	/* 10.0.0.0/8 */
+	if ((a & 0xFF000000u) == 0x0A000000u)
+		return 1;
+	/* 172.16.0.0/12 */
+	if ((a & 0xFFF00000u) == 0xAC100000u)
+		return 1;
+	/* 192.168.0.0/16 */
+	if ((a & 0xFFFF0000u) == 0xC0A80000u)
+		return 1;
+	return 0;
+}
