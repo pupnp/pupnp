@@ -1648,7 +1648,8 @@ UPNP_EXPORT_SPEC int UpnpAcceptSubscription(
 	const char *ServID,
 	/*! [in] Pointer to an array of event variables. */
 	const char **VarName,
-	/*! [in] Pointer to an array of values for the event variables. */
+	/*! [in] Pointer to an array of values for the event variables. The
+	 * values are plain text: the library escapes them for XML. */
 	const char **NewVal,
 	/*! [in] The number of event variables in \b VarName. */
 	int cVariables,
@@ -1724,7 +1725,8 @@ UPNP_EXPORT_SPEC int UpnpNotify(
 	const char *ServID,
 	/*! [in] Pointer to an array of variables that have changed. */
 	const char **VarName,
-	/*! [in] Pointer to an array of new values for those variables. */
+	/*! [in] Pointer to an array of new values for those variables. The
+	 * values are plain text: the library escapes them for XML. */
 	const char **NewVal,
 	/*! [in] The count of variables included in this notification. */
 	int cVariables);

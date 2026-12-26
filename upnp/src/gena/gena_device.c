@@ -108,7 +108,10 @@ int genaUnregisterDevice(
 /*!
  * \brief Generates XML property set for notifications.
  *
- * \return UPNP_E_SUCCESS if successful else returns GENA_E_BAD_HANDLE.
+ * The values are the text of the variables: they are escaped here, as
+ * ixmlPrintNode() does for the property set of UpnpNotifyExt().
+ *
+ * \return XML_SUCCESS if successful else returns UPNP_E_OUTOF_MEMORY.
  *
  * \note The XML_VERSION comment is NOT sent due to interoperability issues
  * 	with other UPnP vendors.
@@ -123,41 +126,36 @@ static int GeneratePropertySet(
 	/*! [out] PropertySet node in the string format. */
 	DOMString *out)
 {
-	char *buffer;
-	int counter = 0;
-	size_t size = 0;
+	membuffer buffer;
+	int counter;
+	int ret = UPNP_E_OUTOF_MEMORY;
 
-	/*size += strlen(XML_VERSION);*/
-	size += strlen(XML_PROPERTYSET_HEADER);
-	size += strlen("</e:propertyset>\n\n");
+	membuffer_init(&buffer);
+	buffer.size_inc = 512;
+	if (membuffer_append_str(&buffer, XML_PROPERTYSET_HEADER) != 0)
+		goto ExitFunction;
 	for (counter = 0; counter < count; counter++) {
-		size += strlen("<e:property>\n</e:property>\n");
-		size += 2 * strlen(names[counter]) + strlen(values[counter]) +
-			strlen("<></>\n");
+		if (membuffer_append_str(&buffer, "<e:property>\n<") != 0 ||
+			membuffer_append_str(&buffer, names[counter]) != 0 ||
+			membuffer_append_str(&buffer, ">") != 0 ||
+			membuffer_append_xml_escaped(
+				&buffer, values[counter]) != 0 ||
+			membuffer_append_str(&buffer, "</") != 0 ||
+			membuffer_append_str(&buffer, names[counter]) != 0 ||
+			membuffer_append_str(&buffer, ">\n</e:property>\n") !=
+				0)
+			goto ExitFunction;
 	}
+	if (membuffer_append_str(&buffer, "</e:propertyset>\n\n") != 0)
+		goto ExitFunction;
+	*out = ixmlCloneDOMString(buffer.buf);
+	if (*out != NULL)
+		ret = XML_SUCCESS;
 
-	buffer = (char *)malloc(size + 1);
-	if (buffer == NULL)
-		return UPNP_E_OUTOF_MEMORY;
-	memset(buffer, 0, size + 1);
-	/*
-	strcpy(buffer,XML_VERSION);
-	strcat(buffer, XML_PROPERTYSET_HEADER);
-	*/
-	strcpy(buffer, XML_PROPERTYSET_HEADER);
-	for (counter = 0; counter < count; counter++) {
-		strcat(buffer, "<e:property>\n");
-		sprintf(&buffer[strlen(buffer)],
-			"<%s>%s</%s>\n</e:property>\n",
-			names[counter],
-			values[counter],
-			names[counter]);
-	}
-	strcat(buffer, "</e:propertyset>\n\n");
-	*out = ixmlCloneDOMString(buffer);
-	free(buffer);
+ExitFunction:
+	membuffer_destroy(&buffer);
 
-	return XML_SUCCESS;
+	return ret;
 }
 
 /*!
