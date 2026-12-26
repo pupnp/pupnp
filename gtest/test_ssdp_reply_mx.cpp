@@ -6,6 +6,11 @@
 // always replied at once. It also ignored the result of
 // TimerThreadSchedule(), so a reply that could not be scheduled leaked.
 //
+// It also answered any source address (GHSA-wv22-4rqj-m9xr). The source of a
+// datagram can be forged, and the replies are larger than the request, so a
+// device that can be reached from outside could be used to flood a third
+// party.
+//
 // The executable is linked with -Wl,--wrap=TimerThreadSchedule and
 // --wrap=free: the first records the delays, or fails, on the test thread;
 // the second records what the library frees there.
@@ -21,6 +26,7 @@ extern "C" {
 #include "TimerThread.h"
 #include "httpparser.h"
 #include "ssdplib.h"
+#include "upnpapi.h"
 
 int __real_TimerThreadSchedule(TimerThread *timer,
 	time_t timeout,
@@ -141,7 +147,7 @@ protected:
 
 	/* Hands an M-SEARCH for every device to the device side, watching
 	 * what it schedules and frees. */
-	void Search(bool fail_schedule)
+	void Search(bool fail_schedule, const char *source = "127.0.0.1")
 	{
 		static const char req[] = "M-SEARCH * HTTP/1.1\r\n"
 					  "HOST: 239.255.255.250:1900\r\n"
@@ -156,7 +162,7 @@ protected:
 		sockaddr_storage from{};
 		auto *sin = reinterpret_cast<sockaddr_in *>(&from);
 		sin->sin_family = AF_INET;
-		sin->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+		ASSERT_EQ(inet_pton(AF_INET, source, &sin->sin_addr), 1);
 		sin->sin_port = htons(1900);
 		g_fail_schedule = fail_schedule;
 		g_watch = true;
@@ -201,6 +207,51 @@ TEST_F(SsdpReplyMxTestSuite, unscheduled_reply_is_freed)
 	for (void *arg : g_unscheduled)
 		EXPECT_GE(g_freed.count(arg), g_unscheduled.count(arg))
 			<< "reply argument leaked";
+}
+
+/* Only a search from the local network may be answered. The networks are the
+ * ones GENA accepts for the callback URL of a subscription, plus loopback and
+ * link-local, which are never routed. */
+TEST_F(SsdpReplyMxTestSuite, only_local_sources_are_answered)
+{
+	static const struct
+	{
+		const char *device;
+		const char *source;
+		bool answered;
+	} tests[] = {
+		/* A device on a private network. */
+		{"192.168.1.10", "192.168.1.77", true},
+		{"192.168.1.10", "192.168.2.77", true},
+		{"192.168.1.10", "10.1.2.3", true},
+		{"192.168.1.10", "172.16.0.1", true},
+		{"192.168.1.10", "172.31.255.254", true},
+		{"192.168.1.10", "127.0.0.1", true},
+		{"192.168.1.10", "169.254.3.4", true},
+		{"192.168.1.10", "203.0.113.5", false},
+		{"192.168.1.10", "172.15.255.254", false},
+		{"192.168.1.10", "172.32.0.1", false},
+		{"192.168.1.10", "192.169.1.77", false},
+		{"192.168.1.10", "11.1.2.3", false},
+		/* A device with a public address. */
+		{"198.51.100.10", "198.51.100.77", true},
+		{"198.51.100.10", "198.51.101.77", false},
+		{"198.51.100.10", "192.168.1.77", false},
+	};
+	const std::string ip = gIF_IPV4;
+	const std::string netmask = gIF_IPV4_NETMASK;
+
+	strcpy(gIF_IPV4_NETMASK, "255.255.255.0");
+	for (const auto &t : tests) {
+		strcpy(gIF_IPV4, t.device);
+		g_delays.clear();
+		/* Counted, but not scheduled: nothing may be sent. */
+		Search(true, t.source);
+		EXPECT_EQ(g_delays.size(), t.answered ? (size_t)kDevices : 0u)
+			<< "device " << t.device << ", source " << t.source;
+	}
+	strcpy(gIF_IPV4, ip.c_str());
+	strcpy(gIF_IPV4_NETMASK, netmask.c_str());
 }
 
 int main(int argc, char **argv)
