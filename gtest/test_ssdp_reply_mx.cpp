@@ -254,6 +254,44 @@ TEST_F(SsdpReplyMxTestSuite, only_local_sources_are_answered)
 	strcpy(gIF_IPV4_NETMASK, netmask.c_str());
 }
 
+/* The same for IPv6, where the prefix of the interface must match. */
+TEST(SsdpIsLocalSource, ipv6)
+{
+	static const struct
+	{
+		const char *device;
+		unsigned prefix;
+		const char *source;
+		int local;
+	} tests[] = {
+		{"2001:db8:1:2::10", 64, "2001:db8:1:2::77", 1},
+		{"2001:db8:1:2::10", 64, "2001:db8:1:3::77", 0},
+		{"2001:db8:1:2::10", 64, "fe80::1", 1},
+		{"2001:db8:1:2::10", 64, "::1", 1},
+		{"fd00:1:2:3::10", 64, "fd00:1:2:3::77", 1},
+		{"fd00:1:2:3::10", 64, "2001:db8:1:2::77", 0},
+		/* The interface has only a link-local address. */
+		{"", 0, "2001:db8:1:2::77", 0},
+		{"", 0, "fe80::1", 1},
+	};
+	const std::string ip = gIF_IPV6_ULA_GUA;
+	const unsigned prefix = gIF_IPV6_ULA_GUA_PREFIX_LENGTH;
+
+	for (const auto &t : tests) {
+		sockaddr_storage from{};
+		auto *sin6 = reinterpret_cast<sockaddr_in6 *>(&from);
+
+		sin6->sin6_family = AF_INET6;
+		ASSERT_EQ(inet_pton(AF_INET6, t.source, &sin6->sin6_addr), 1);
+		strcpy(gIF_IPV6_ULA_GUA, t.device);
+		gIF_IPV6_ULA_GUA_PREFIX_LENGTH = t.prefix;
+		EXPECT_EQ(ssdp_is_local_source(&from), t.local)
+			<< "device " << t.device << ", source " << t.source;
+	}
+	strcpy(gIF_IPV6_ULA_GUA, ip.c_str());
+	gIF_IPV6_ULA_GUA_PREFIX_LENGTH = prefix;
+}
+
 int main(int argc, char **argv)
 {
 	::testing::InitGoogleTest(&argc, argv);

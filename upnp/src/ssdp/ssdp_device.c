@@ -86,6 +86,46 @@ void advertiseAndReplyThread(void *data)
 }
 
 		#ifdef INCLUDE_DEVICE_APIS
+int ssdp_is_local_source(const struct sockaddr_storage *source)
+{
+	const struct in6_addr *src6;
+	struct in_addr src4;
+	struct in_addr own4;
+	struct in_addr netmask;
+	struct in6_addr own6;
+	uint32_t a;
+
+	switch (source->ss_family) {
+	case AF_INET:
+		src4 = ((const struct sockaddr_in *)source)->sin_addr;
+		a = ntohl(src4.s_addr);
+		/* 127.0.0.0/8 and 169.254.0.0/16 */
+		if ((a & 0xFF000000u) == 0x7F000000u ||
+			(a & 0xFFFF0000u) == 0xA9FE0000u)
+			return 1;
+		if (inet_pton(AF_INET, gIF_IPV4, &own4) != 1 ||
+			inet_pton(AF_INET, gIF_IPV4_NETMASK, &netmask) != 1)
+			return 0;
+		if (is_rfc1918_addr(own4) && is_rfc1918_addr(src4))
+			return 1;
+		return (src4.s_addr & netmask.s_addr) ==
+		       (own4.s_addr & netmask.s_addr);
+	case AF_INET6:
+		src6 = &((const struct sockaddr_in6 *)source)->sin6_addr;
+		if (IN6_IS_ADDR_LOOPBACK(src6) || IN6_IS_ADDR_LINKLOCAL(src6))
+			return 1;
+		/* As in GENA, the prefix is taken for a multiple of 8. A
+		 * length of 0 means that it is not known. */
+		return gIF_IPV6_ULA_GUA_PREFIX_LENGTH >= 8 &&
+		       inet_pton(AF_INET6, gIF_IPV6_ULA_GUA, &own6) == 1 &&
+		       memcmp(src6->s6_addr,
+			       own6.s6_addr,
+			       gIF_IPV6_ULA_GUA_PREFIX_LENGTH / 8) == 0;
+	default:
+		return 0;
+	}
+}
+
 void ssdp_handle_device_request(
 	http_message_t *hmsg, struct sockaddr_storage *dest_addr)
 {
@@ -106,6 +146,8 @@ void ssdp_handle_device_request(
 
 	memset(&job, 0, sizeof(job));
 
+	if (!ssdp_is_local_source(dest_addr))
+		return;
 	/* check man hdr. */
 	if (httpmsg_find_hdr(hmsg, HDR_MAN, &hdr_value) == NULL ||
 		memptr_cmp(&hdr_value, "\"ssdp:discover\"") != 0)

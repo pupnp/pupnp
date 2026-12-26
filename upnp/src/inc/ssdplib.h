@@ -324,9 +324,25 @@ void advertiseAndReplyThread(
 	void *data);
 
 /*!
+ * \brief Tells whether a search comes from the local network.
+ *
+ * The source of a datagram can be forged, and the replies are larger than the
+ * request: answering any address would let the device be used to flood a third
+ * party. The networks are the ones gena_validate_delivery_urls() accepts, plus
+ * loopback and link-local, which are never routed.
+ *
+ * \return 1 if the search may be answered, 0 otherwise.
+ */
+int ssdp_is_local_source(
+	/*! [in] Source address of the search. */
+	const struct sockaddr_storage *source);
+
+/*!
  * \brief Handles the search request. It does the sanity checks of the
  * request and then schedules a thread to send a random time reply
  * (random within maximum time given by the control point to reply).
+ *
+ * A search that does not come from the local network is not answered.
  */
 #ifdef INCLUDE_DEVICE_APIS
 void ssdp_handle_device_request(
