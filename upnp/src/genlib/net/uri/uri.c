@@ -316,6 +316,9 @@ int token_cmp(token *in1, token *in2)
 		return memcmp(in1->buff, in2->buff, in1->size);
 }
 
+/*! Longest "host:port" of a URL. resolve_hostport() depends on it. */
+#define HOSTPORT_MAX 255
+
 /*!
  * \brief Parses a string representing a host and port (e.g. "127.127.0.1:80"
  * or "localhost") and fills out a hostport_type struct with internet address
@@ -331,7 +334,9 @@ static int parse_hostport(
 	unsigned short int defaultPort,
 	hostport_type *out)
 {
-	char workbuf[256];
+	/* One character more than the longest host and port, to see whether it
+	 * ends there. */
+	char workbuf[HOSTPORT_MAX + 2];
 	char *c;
 	struct sockaddr_in *sai4 = (struct sockaddr_in *)&out->IPaddress;
 	struct sockaddr_in6 *sai6 = (struct sockaddr_in6 *)&out->IPaddress;
@@ -417,6 +422,10 @@ static int parse_hostport(
 	/* The length of the host and port string can be calculated by */
 	/* subtracting pointers. */
 	hostport_size = (size_t)c - (size_t)workbuf;
+	/* It may go on after the copy: the port would not be the one in the
+	 * URL. */
+	if (hostport_size > HOSTPORT_MAX)
+		return UPNP_E_INVALID_URL;
 	/* Fill in the 'out' information. */
 	switch (af) {
 	case AF_INET:
@@ -446,7 +455,7 @@ static int parse_hostport(
 
 int resolve_hostport(hostport_type *hostport)
 {
-	char workbuf[256];
+	char workbuf[HOSTPORT_MAX + 1];
 	char *c;
 	struct sockaddr_in *sai4 = (struct sockaddr_in *)&hostport->IPaddress;
 	struct sockaddr_in6 *sai6 = (struct sockaddr_in6 *)&hostport->IPaddress;
