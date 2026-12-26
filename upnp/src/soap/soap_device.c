@@ -171,7 +171,7 @@ static void send_error_response(
 	snprintf(err_code_str, sizeof(err_code_str), "%d", error_code);
 	/* the description goes into the XML body as character data */
 	membuffer_init(&err_desc);
-	if (soap_append_xml_escaped(&err_desc, err_msg) != 0) {
+	if (membuffer_append_xml_escaped(&err_desc, err_msg) != 0) {
 		membuffer_destroy(&err_desc);
 		return;
 	}
@@ -242,7 +242,7 @@ static UPNP_INLINE void send_var_query_response(
 
 	/* the value goes into the XML body as character data */
 	membuffer_init(&value);
-	if (soap_append_xml_escaped(&value, var_value) != 0) {
+	if (membuffer_append_xml_escaped(&value, var_value) != 0) {
 		membuffer_destroy(&value);
 		return;
 	}

@@ -204,6 +204,18 @@ int membuffer_append_str(
 	const char *c_str);
 
 /*!
+ * \brief Appends text to a membuffer with the characters XML escapes in
+ * character data replaced by their entities, as ixmlPrintNode() does.
+ *
+ * \return 0 on success, UPNP_E_OUTOF_MEMORY otherwise.
+ */
+int membuffer_append_xml_escaped(
+	/*! [in,out] Buffer whose memory is to be appended. */
+	membuffer *m,
+	/*! [in] Text to escape. */
+	const char *text);
+
+/*!
  * \brief Allocates memory for the new data to be inserted. Does
  * memory management by moving the data from the existing memory to
  * the newly allocated memory and then appending the new data.

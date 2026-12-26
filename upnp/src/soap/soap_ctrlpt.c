@@ -940,7 +940,7 @@ int SoapGetServiceVarStatus(char *action_url, char *var_name, char **var_value)
 	}
 	/* the name goes into the XML body as character data */
 	membuffer_init(&name);
-	if (soap_append_xml_escaped(&name, var_name) != 0) {
+	if (membuffer_append_xml_escaped(&name, var_name) != 0) {
 		membuffer_destroy(&name);
 		return UPNP_E_OUTOF_MEMORY;
 	}

@@ -217,6 +217,43 @@ int membuffer_append_str(membuffer *m, const char *c_str)
 	return membuffer_insert(m, c_str, strlen(c_str), m->length);
 }
 
+int membuffer_append_xml_escaped(membuffer *m, const char *text)
+{
+	const char *entity;
+	int rc;
+
+	for (; *text; ++text) {
+		switch (*text) {
+		case '<':
+			entity = "&lt;";
+			break;
+		case '>':
+			entity = "&gt;";
+			break;
+		case '&':
+			entity = "&amp;";
+			break;
+		case '\'':
+			entity = "&apos;";
+			break;
+		case '"':
+			entity = "&quot;";
+			break;
+		default:
+			entity = NULL;
+			break;
+		}
+		if (entity)
+			rc = membuffer_append_str(m, entity);
+		else
+			rc = membuffer_append(m, text, (size_t)1);
+		if (rc != 0)
+			return UPNP_E_OUTOF_MEMORY;
+	}
+
+	return 0;
+}
+
 int membuffer_insert(
 	membuffer *m, const void *buf, size_t buf_len, size_t index)
 {
