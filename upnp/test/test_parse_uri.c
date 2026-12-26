@@ -285,6 +285,91 @@ static int check_length_bounds_hostport(void)
 }
 
 /*
+ * parse_hostport() works on a copy of 255 characters, and took what fits for
+ * the whole host and port. A longer one lost the end of its port, or all of
+ * it, and the library connected to another port than the one in the URL
+ * (GHSA-r59f-p25m-x9jx). Leading zeros make a port as long as needed.
+ *
+ * A host and port of up to 255 characters must work, also in front of a long
+ * path; a longer one must be refused.
+ */
+static int check_long_hostport(void)
+{
+	static const struct
+	{
+		const char *host;
+		const char *port;
+		/* Length of the host and port, filled with zeros. */
+		int size;
+		int expected;
+	} tests[] = {
+		{"192.0.2.1:", "8080", 254, HTTP_SUCCESS},
+		{"192.0.2.1:", "8080", 255, HTTP_SUCCESS},
+		{"192.0.2.1:", "8080", 256, UPNP_E_INVALID_URL},
+		{"192.0.2.1:", "8080", 257, UPNP_E_INVALID_URL},
+		{"192.0.2.1:", "8080", 258, UPNP_E_INVALID_URL},
+		{"192.0.2.1:", "8080", 400, UPNP_E_INVALID_URL},
+		{"[2001:db8::1]:", "8080", 255, HTTP_SUCCESS},
+		{"[2001:db8::1]:", "8080", 256, UPNP_E_INVALID_URL},
+		/* A host name of zeros. The ':' is the last character of the
+		 * copy, or the first one after it. */
+		{"h", ":8080", 255, HTTP_SUCCESS},
+		{"h", ":8080", 259, UPNP_E_INVALID_URL},
+		{"h", ":8080", 260, UPNP_E_INVALID_URL},
+		{"h", ":8080", 261, UPNP_E_INVALID_URL},
+		/* No port. */
+		{"h", "", 255, HTTP_SUCCESS},
+		{"h", "", 256, UPNP_E_INVALID_URL},
+	};
+	char s[1024];
+	uri_type url;
+	int failures = 0;
+	int i;
+
+	for (i = 0; i < (int)(sizeof(tests) / sizeof(tests[0])); i++) {
+		int zeros = tests[i].size - (int)strlen(tests[i].host) -
+			    (int)strlen(tests[i].port);
+		int port = tests[i].port[0] ? 8080 : 80;
+		int ret;
+
+		/* The path makes the URL longer than the copy. */
+		snprintf(s,
+			sizeof s,
+			"http://%s%0*d%s/%0300d",
+			tests[i].host,
+			zeros,
+			0,
+			tests[i].port,
+			0);
+		ret = parse_uri(s, strlen(s), &url);
+		if (ret != tests[i].expected ||
+			(ret == HTTP_SUCCESS &&
+				(url.hostport.port != port ||
+					url.hostport.text.size !=
+						(size_t)tests[i].size ||
+					url.pathquery.size != 301))) {
+			printf("%s:%d parse_uri() of a host and port of %d "
+			       "characters (%s...%s) returned %d, expected %d",
+				__FILE__,
+				__LINE__,
+				tests[i].size,
+				tests[i].host,
+				tests[i].port,
+				ret,
+				tests[i].expected);
+			if (ret == HTTP_SUCCESS)
+				printf("; port %d, size %d",
+					(int)url.hostport.port,
+					(int)url.hostport.text.size);
+			printf("\n");
+			failures++;
+		}
+	}
+
+	return failures;
+}
+
+/*
  * Regression test for PR #666: bytes from 0x80 to 0xFF in each part of a
  * URL reach the <ctype.h> calls of uri.c, which test_parse_uri_impl.c wraps
  * to count arguments outside the unsigned char range. The parse result does
@@ -364,6 +449,7 @@ int main(void)
 	failures += check_resolve_hostport_localhost();
 	failures += check_nul_terminates_uri();
 	failures += check_length_bounds_hostport();
+	failures += check_long_hostport();
 	failures += check_high_bytes_ctype();
 
 #ifdef _WIN32
