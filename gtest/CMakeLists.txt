@@ -606,6 +606,29 @@ if (NOT WIN32 AND UPNP_BUILD_STATIC AND UPNP_ENABLE_CLIENT_API AND UPNP_ENABLE_G
 		PROPERTIES RESOURCE_LOCK upnp_stack)
 endif()
 
+# regression test: GHSA-4rq8-p546-hqx2, the events of UpnpAcceptSubscription()
+# and UpnpNotify() must carry the values escaped; the library is the device and
+# the control point.
+if (NOT WIN32 AND UPNP_BUILD_STATIC AND UPNP_ENABLE_CLIENT_API AND UPNP_ENABLE_DEVICE_API AND UPNP_ENABLE_GENA AND UPNP_ENABLE_WEBSERVER)
+	add_executable(test_gena_event_escape-static test_gena_event_escape.cpp)
+	target_link_libraries(test_gena_event_escape-static
+		PRIVATE upnp_static GTest::gtest)
+	if(HAVE_MACRO_PREFIX_MAP)
+		target_compile_options(test_gena_event_escape-static
+			PRIVATE -fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=
+		)
+	endif()
+	gtest_add_tests(
+		TARGET test_gena_event_escape-static
+		TEST_PREFIX test-upnp-
+		TEST_SUFFIX -static
+		TEST_LIST GTEST_test_gena_event_escape_static
+	)
+	# This test starts the UPnP stack, see UPNP_Add_Unit_Test.
+	set_tests_properties(${GTEST_test_gena_event_escape_static}
+		PROPERTIES RESOURCE_LOCK upnp_stack)
+endif()
+
 # regression test: config_description_doc() must not report success when the
 # URLBase text node cannot be created; fails ixmlDocument_createTextNode()
 # through the GNU ld/lld --wrap option, so Linux only, and internal, so
