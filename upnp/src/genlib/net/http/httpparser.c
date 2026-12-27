@@ -1712,6 +1712,24 @@ static UPNP_INLINE parse_status_t parser_parse_entity_using_clen(
 	}
 }
 
+/* Squeeze the chunk framing gap out of the buffer once it is at least as
+ * large as what the squeeze has to move, so the gap stays bounded and the
+ * moves stay amortized linear. */
+static void close_chunk_gap(http_parser_t *parser, int force)
+{
+	scanner_t *scanner = &parser->scanner;
+
+	if (parser->chunk_gap == (size_t)0 ||
+		(!force && parser->chunk_gap <
+				   parser->msg.msg.length - scanner->cursor))
+		return;
+	membuffer_delete(&parser->msg.msg,
+		scanner->cursor - parser->chunk_gap,
+		parser->chunk_gap);
+	scanner->cursor -= parser->chunk_gap;
+	parser->chunk_gap = (size_t)0;
+}
+
 /************************************************************************
  * Function: parser_parse_chunky_body
  *
@@ -1760,6 +1778,7 @@ static UPNP_INLINE parse_status_t parser_parse_chunky_body(
 		}
 		/* the CRLF just matched joins the gap */
 		parser->chunk_gap += parser->scanner.cursor - save_pos;
+		close_chunk_gap(parser, 0);
 		/*update temp  */
 		parser->msg.entity.length += parser->chunk_size;
 
@@ -1913,16 +1932,11 @@ static UPNP_INLINE parse_status_t parser_parse_chunky_entity(
 	 * out, and parser_parse_chunky_body() moves each chunk's data over
 	 * the gap for free. */
 	parser->chunk_gap += scanner->cursor - save_pos;
+	close_chunk_gap(parser, 0);
 
 	if (parser->chunk_size == (size_t)0) {
 		/* last chunk: close the whole accumulated gap at once */
-		if (parser->chunk_gap) {
-			membuffer_delete(&parser->msg.msg,
-				scanner->cursor - parser->chunk_gap,
-				parser->chunk_gap);
-			scanner->cursor -= parser->chunk_gap;
-			parser->chunk_gap = (size_t)0;
-		}
+		close_chunk_gap(parser, 1);
 		/* done reading entity; determine length of entity */
 		parser->msg.entity.length = parser->scanner.cursor -
 					    parser->entity_start_position +
