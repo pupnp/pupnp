@@ -1198,6 +1198,136 @@ INSTANTIATE_TEST_SUITE_P(Bodies,
 		"b;name=value\r\nHELLO WORLD\r\n0;last\r\n\r\n",
 		"5\r\nHELLO\r\n6\r\n WORLD\r\n0\r\n\r\n"));
 
+// The numbers of the start line were read with sscanf("%d"), which also takes
+// leading whitespace and a sign. A number that does not fit in an int is
+// undefined behavior there, and glibc keeps the low 32 bits: version
+// "4294967297.1" was read as 1.1 and status code 4294967496 as 200.
+class StartLineTestSuite : public ::testing::TestWithParam<const char *>
+{
+protected:
+	int sv[2]{-1, -1};
+	http_parser_t parser{};
+	int http_err = 0;
+
+	void SetUp() override
+	{
+		ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, sv), 0);
+	}
+
+	void TearDown() override
+	{
+		httpmsg_destroy(&parser.msg);
+		if (sv[0] >= 0)
+			close(sv[0]);
+		if (sv[1] >= 0)
+			close(sv[1]);
+	}
+
+	int recvStartLine(const std::string &line, http_method_t request_method)
+	{
+		std::string msg = line + "\r\n"
+					 "Host: 127.0.0.1:49152\r\n"
+					 "Content-Length: 0\r\n"
+					 "\r\n";
+
+		EXPECT_EQ(write(sv[1], msg.data(), msg.size()),
+			static_cast<ssize_t>(msg.size()));
+		close(sv[1]);
+		sv[1] = -1;
+
+		SOCKINFO info{};
+		info.socket = sv[0];
+		int timeout = 5;
+
+		return http_RecvMessage(
+			&info, &parser, request_method, &timeout, &http_err);
+	}
+};
+
+using InvalidHttpVersionTestSuite = StartLineTestSuite;
+
+TEST_P(InvalidHttpVersionTestSuite, RequestIsRejected)
+{
+	EXPECT_EQ(recvStartLine(std::string("GET / HTTP/") + GetParam(),
+			  HTTPMETHOD_UNKNOWN),
+		UPNP_E_BAD_HTTPMSG);
+	EXPECT_EQ(http_err, HTTP_HTTP_VERSION_NOT_SUPPORTED);
+}
+
+TEST_P(InvalidHttpVersionTestSuite, ResponseIsRejected)
+{
+	EXPECT_EQ(recvStartLine(std::string("HTTP/") + GetParam() + " 200 OK",
+			  HTTPMETHOD_GET),
+		UPNP_E_BAD_HTTPMSG);
+}
+
+INSTANTIATE_TEST_SUITE_P(Versions,
+	InvalidHttpVersionTestSuite,
+	::testing::Values("4294967297.1",
+		"1.4294967297",
+		"99999999999999999999.1",
+		"2147483648.1",
+		"+1.1",
+		"1.+1",
+		"1.-1",
+		"1 . 1",
+		"1.1x",
+		"1.",
+		".1",
+		"1"));
+
+using InvalidStatusCodeTestSuite = StartLineTestSuite;
+
+TEST_P(InvalidStatusCodeTestSuite, ResponseIsRejected)
+{
+	EXPECT_EQ(recvStartLine(std::string("HTTP/1.1") + GetParam() + " OK",
+			  HTTPMETHOD_GET),
+		UPNP_E_BAD_HTTPMSG);
+}
+
+INSTANTIATE_TEST_SUITE_P(Codes,
+	InvalidStatusCodeTestSuite,
+	::testing::Values(" 4294967496",
+		" 99999999999999999999",
+		" +200",
+		"+200",
+		" -200",
+		" 0200",
+		" 20",
+		" 2000",
+		" 099",
+		" 200x",
+		" "));
+
+using ValidHttpVersionTestSuite = StartLineTestSuite;
+
+TEST_P(ValidHttpVersionTestSuite, RequestIsAccepted)
+{
+	EXPECT_EQ(recvStartLine(std::string("GET / HTTP/") + GetParam(),
+			  HTTPMETHOD_UNKNOWN),
+		UPNP_E_SUCCESS);
+	EXPECT_EQ(parser.msg.major_version, 1);
+	EXPECT_EQ(parser.msg.minor_version, 1);
+}
+
+TEST_P(ValidHttpVersionTestSuite, ResponseIsAccepted)
+{
+	EXPECT_EQ(recvStartLine(
+			  std::string("HTTP/") + GetParam() + " 404 Not Found",
+			  HTTPMETHOD_GET),
+		UPNP_E_SUCCESS);
+	EXPECT_EQ(parser.msg.major_version, 1);
+	EXPECT_EQ(parser.msg.minor_version, 1);
+	EXPECT_EQ(parser.msg.status_code, 404);
+	EXPECT_EQ(std::string(parser.msg.status_msg.buf,
+			  parser.msg.status_msg.length),
+		"Not Found");
+}
+
+INSTANTIATE_TEST_SUITE_P(Versions,
+	ValidHttpVersionTestSuite,
+	::testing::Values("1.1", "1.1 ", "1.01", " 1.1"));
+
 // regression: GHSA-v5wv-qg6r-f87r
 // Chunked framing escaped both size limits. Trailer headers are parsed at
 // POS_ENTITY, so the g_maxHeaderSize check skipped them, and g_maxContentLength
