@@ -1167,9 +1167,6 @@ static int CheckOtherHTTPHeaders(
 				}
 				break;
 			}
-			case HDR_CONTENT_LENGTH:
-				RespInstr->RecvWriteSize = atoi(TmpBuf);
-				break;
 			case HDR_RANGE:
 				RetCode = CreateHTTPRangeResponseHeader(
 					TmpBuf, FileSize, RespInstr);

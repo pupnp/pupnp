@@ -410,11 +410,7 @@ static int parse_hostport(
 		if (port_l <= 0 || port_l > 65535) {
 			return UPNP_E_INVALID_URL;
 		}
-		port = (unsigned short int)atoi(srv_port);
-		if (port == 0) {
-			/* Bad port number. */
-			return UPNP_E_INVALID_URL;
-		}
+		port = (unsigned short int)port_l;
 	} else
 		/* Port was not specified, use default port. */
 		port = defaultPort;
