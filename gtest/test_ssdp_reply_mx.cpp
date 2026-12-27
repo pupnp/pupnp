@@ -254,7 +254,8 @@ TEST_F(SsdpReplyMxTestSuite, only_local_sources_are_answered)
 	strcpy(gIF_IPV4_NETMASK, netmask.c_str());
 }
 
-/* The same for IPv6, where the prefix of the interface must match. */
+/* The same for IPv6, where the prefix of the interface must match. Unique local
+ * addresses are not routed on the Internet, and are always answered. */
 TEST(SsdpIsLocalSource, ipv6)
 {
 	static const struct
@@ -270,9 +271,26 @@ TEST(SsdpIsLocalSource, ipv6)
 		{"2001:db8:1:2::10", 64, "::1", 1},
 		{"fd00:1:2:3::10", 64, "fd00:1:2:3::77", 1},
 		{"fd00:1:2:3::10", 64, "2001:db8:1:2::77", 0},
+		/* Another network with unique local addresses. */
+		{"fd00:1:2:3::10", 64, "fd00:9:8:7::77", 1},
+		{"2001:db8:1:2::10", 64, "fd00:1:2:3::77", 1},
+		{"2001:db8:1:2::10", 64, "fc00::77", 1},
+		{"2001:db8:1:2::10", 64, "fe00::77", 0},
+		/* A prefix that does not end at a byte. */
+		{"2001:db8:0:10::10", 60, "2001:db8:0:1f::77", 1},
+		{"2001:db8:0:10::10", 60, "2001:db8:0:20::77", 0},
+		{"2001:db8:0:10::10", 57, "2001:db8:0:7f::77", 1},
+		{"2001:db8:0:10::10", 57, "2001:db8:0:80::77", 0},
+		{"2001:db8::10", 127, "2001:db8::11", 1},
+		{"2001:db8::10", 127, "2001:db8::12", 0},
+		{"2001:db8::10", 128, "2001:db8::10", 1},
+		{"2001:db8::10", 128, "2001:db8::11", 0},
+		{"2001:db8::10", 3, "3fff::77", 1},
+		{"2001:db8::10", 3, "4000::77", 0},
 		/* The interface has only a link-local address. */
 		{"", 0, "2001:db8:1:2::77", 0},
 		{"", 0, "fe80::1", 1},
+		{"", 0, "fd00:1:2:3::77", 1},
 	};
 	const std::string ip = gIF_IPV6_ULA_GUA;
 	const unsigned prefix = gIF_IPV6_ULA_GUA_PREFIX_LENGTH;
