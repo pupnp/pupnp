@@ -37,7 +37,7 @@
  */
 
 #ifndef _GNU_SOURCE
-	#define _GNU_SOURCE /* For strcasestr() in string.h */
+#define _GNU_SOURCE /* For strcasestr() in string.h */
 #endif
 #include "LinkedList.h"
 #include "UpnpGlobal.h"
@@ -825,6 +825,78 @@ static UPNP_INLINE int is_number(const memptr *text, int base)
 }
 
 /************************************************************************
+ * Function: scan_int
+ *
+ * Parameters:
+ *	INOUT const char** pos ; Position in the text; moved past the digits
+ *				 on success
+ *	IN const char* end ;	 End of the text
+ *	OUT int* value ;	 Number stored here
+ *
+ * Description: Reads a run of decimal digits. sscanf() is not used for
+ *	this: with "%d" it also takes leading whitespace and a sign, and a
+ *	number that does not fit in an int is undefined behavior.
+ *
+ * Returns:
+ *	 1 if a number was read, 0 if there is no digit at 'pos' or if the
+ *	 number does not fit in an int
+ ************************************************************************/
+static int scan_int(const char **pos, const char *end, int *value)
+{
+	const char *p = *pos;
+	int num = 0;
+	int digit;
+
+	while (p < end && isdigit((unsigned char)*p)) {
+		digit = *p - '0';
+		if (num > (INT_MAX - digit) / 10)
+			return 0;
+		num = num * 10 + digit;
+		p++;
+	}
+	if (p == *pos)
+		return 0;
+	*pos = p;
+	*value = num;
+
+	return 1;
+}
+
+/************************************************************************
+ * Function: scan_http_version
+ *
+ * Parameters:
+ *	INOUT const char** pos ; Position in the text; moved past the version
+ *				 on success
+ *	IN const char* end ;	 End of the text
+ *	OUT int* major ;	 Major version stored here
+ *	OUT int* minor ;	 Minor version stored here
+ *
+ * Description: Reads the numbers of an HTTP version, "1.1" for instance
+ *	(RFC 9112, 2.3). More than one digit is accepted for each of them, as
+ *	in RFC 2616, 3.1.
+ *
+ * Returns:
+ *	 1 if a version was read, 0 if not
+ ************************************************************************/
+static int scan_http_version(
+	const char **pos, const char *end, int *major, int *minor)
+{
+	const char *p = *pos;
+
+	if (!scan_int(&p, end, major))
+		return 0;
+	if (p == end || *p != '.')
+		return 0;
+	p++;
+	if (!scan_int(&p, end, minor))
+		return 0;
+	*pos = p;
+
+	return 1;
+}
+
+/************************************************************************
  * Function: match_int
  *
  * Parameters:
@@ -1317,8 +1389,9 @@ static parse_status_t parser_parse_request_line(http_parser_t *parser)
 	memptr method_str;
 	memptr version_str;
 	int index;
-	char save_char;
-	int num_scanned;
+	const char *p;
+	const char *end;
+	int version_ok;
 	memptr url_str;
 
 	assert(parser->position == POS_REQUEST_LINE);
@@ -1412,22 +1485,16 @@ static parse_status_t parser_parse_request_line(http_parser_t *parser)
 		return PARSE_FAILURE;
 	}
 
-	/* scan version */
-	save_char = version_str.buf[version_str.length];
-	version_str.buf[version_str.length] = '\0'; /* null-terminate */
-#ifdef _WIN32
-	num_scanned = sscanf_s(version_str.buf,
-#else
-	num_scanned = sscanf(version_str.buf,
-#endif
-		"%d . %d",
-		&h_msg->major_version,
-		&h_msg->minor_version);
-	version_str.buf[version_str.length] = save_char; /* restore */
-	if (num_scanned != 2 ||
+	/* scan version; only whitespace may come after it */
+	p = version_str.buf;
+	end = version_str.buf + version_str.length;
+	version_ok = scan_http_version(
+		&p, end, &h_msg->major_version, &h_msg->minor_version);
+	while (p < end && (*p == ' ' || *p == '\t'))
+		p++;
+	if (!version_ok || p != end ||
 		/* HTTP version equals to 1.0 should fail for MSEARCH as
 		 * required by the UPnP certification tool */
-		h_msg->major_version < 0 ||
 		(h_msg->major_version == 1 && h_msg->minor_version < 1 &&
 			Http_Method_Table[index].id == HTTPMETHOD_MSEARCH)) {
 		parser->http_error_code = HTTP_HTTP_VERSION_NOT_SUPPORTED;
@@ -1460,11 +1527,10 @@ parse_status_t parser_parse_responseline(http_parser_t *parser)
 	parse_status_t status;
 	http_message_t *h_msg = &parser->msg;
 	memptr line;
-	char save_char;
-	int num_scanned;
-	int i;
 	size_t n;
-	char *p;
+	const char *p;
+	const char *end;
+	const char *status_code;
 
 	assert(parser->position == POS_RESPONSE_LINE);
 
@@ -1478,45 +1544,31 @@ parse_status_t parser_parse_responseline(http_parser_t *parser)
 	status = match(&parser->scanner, "%ihttp%w/%w%L%c", &line);
 	if (status != (parse_status_t)PARSE_OK)
 		return status;
-	save_char = line.buf[line.length];
-	line.buf[line.length] = '\0'; /* null-terminate */
-				      /* scan http version and ret code */
-#ifdef _WIN32
-	num_scanned = sscanf_s(line.buf,
-#else
-	num_scanned = sscanf(line.buf,
-#endif
-		"%d . %d %d",
-		&h_msg->major_version,
-		&h_msg->minor_version,
-		&h_msg->status_code);
-	line.buf[line.length] = save_char; /* restore */
-	/* status-code is 3DIGIT (RFC 9112); 0 would also collide with
-	 * UPNP_E_SUCCESS in http_Download(). */
-	if (num_scanned != 3 || h_msg->major_version < 0 ||
-		h_msg->minor_version < 0 || h_msg->status_code < 100 ||
-		h_msg->status_code > 999)
+	p = line.buf;
+	end = line.buf + line.length;
+	/* scan http version and ret code */
+	if (!scan_http_version(
+		    &p, end, &h_msg->major_version, &h_msg->minor_version))
 		/* bad response line */
 		return PARSE_FAILURE;
-	/* point to status msg */
-	p = line.buf;
-	/* skip 3 ints */
-	for (i = 0; i < 3; i++) {
-		/* go to start of num */
-		while (!isdigit((unsigned char)*p))
-			p++;
-		/* skip int */
-		while (isdigit((unsigned char)*p))
-			p++;
-	}
+	if (p == end || (*p != ' ' && *p != '\t'))
+		return PARSE_FAILURE;
+	while (p < end && (*p == ' ' || *p == '\t'))
+		p++;
+	/* status-code is 3DIGIT (RFC 9112); 0 would also collide with
+	 * UPNP_E_SUCCESS in http_Download(). */
+	status_code = p;
+	if (!scan_int(&p, end, &h_msg->status_code) || p - status_code != 3 ||
+		h_msg->status_code < 100)
+		return PARSE_FAILURE;
 	/* whitespace must exist after status code */
-	if (*p != ' ' && *p != '\t')
+	if (p == end || (*p != ' ' && *p != '\t'))
 		return PARSE_FAILURE;
 	/* skip whitespace */
-	while (*p == ' ' || *p == '\t')
+	while (p < end && (*p == ' ' || *p == '\t'))
 		p++;
 	/* now, p is at start of status msg */
-	n = line.length - ((size_t)p - (size_t)line.buf);
+	n = (size_t)(end - p);
 	if (membuffer_assign(&h_msg->status_msg, p, n) != 0) {
 		/* out of mem */
 		parser->http_error_code = HTTP_INTERNAL_SERVER_ERROR;
