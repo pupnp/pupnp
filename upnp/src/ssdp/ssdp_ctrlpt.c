@@ -322,6 +322,10 @@ void ssdp_handle_ctrlpt_msg(
 			/* bad reply */
 			goto end_ssdp_handle_ctrlpt_msg;
 		}
+		/* The search targets are compared as strings, so terminate
+		 * the one of the reply for as long as that takes. */
+		save_char = hdr_value.buf[hdr_value.length];
+		hdr_value.buf[hdr_value.length] = '\0';
 		/* check each current search */
 		for (handle = handle_start; handle < NUM_HANDLE; handle++) {
 			HandleLock(__FILE__, __LINE__);
@@ -336,9 +340,6 @@ void ssdp_handle_ctrlpt_msg(
 			ctrlpt_cookie = ctrlpt_info->Cookie;
 
 			node = ListHead(&ctrlpt_info->SsdpSearchList);
-			/* temporary add null termination */
-			/*save_char = hdr_value.buf[ hdr_value.length ]; */
-			/*hdr_value.buf[ hdr_value.length ] = '\0'; */
 			while (node != NULL) {
 				searchArg = node->item;
 				/* check for match of ST header and search
@@ -352,29 +353,18 @@ void ssdp_handle_ctrlpt_msg(
 						   SSDP_ROOTDEVICE);
 					break;
 				case SSDP_DEVICEUDN:
-					matched = !strncmp(
-						searchArg->searchTarget,
-						hdr_value.buf,
-						hdr_value.length);
+					matched =
+						!strcmp(searchArg->searchTarget,
+							hdr_value.buf);
 					break;
-				case SSDP_DEVICETYPE: {
-					size_t m = min(hdr_value.length,
-						strlen(searchArg->searchTarget));
-					matched = !strncmp(
-						searchArg->searchTarget,
-						hdr_value.buf,
-						m);
+				case SSDP_DEVICETYPE:
+				case SSDP_SERVICE:
+					matched =
+						match_type_version(
+							searchArg->searchTarget,
+							hdr_value.buf) !=
+						TYPE_NO_MATCH;
 					break;
-				}
-				case SSDP_SERVICE: {
-					size_t m = min(hdr_value.length,
-						strlen(searchArg->searchTarget));
-					matched = !strncmp(
-						searchArg->searchTarget,
-						hdr_value.buf,
-						m);
-					break;
-				}
 				default:
 					matched = 0;
 					break;
@@ -428,6 +418,7 @@ void ssdp_handle_ctrlpt_msg(
 			/*ctrlpt_callback( UPNP_DISCOVERY_SEARCH_RESULT, param,
 			 * ctrlpt_cookie ); */
 		}
+		hdr_value.buf[hdr_value.length] = save_char;
 	}
 
 end_ssdp_handle_ctrlpt_msg:
