@@ -18,6 +18,11 @@
  *
  * The entity bytes are checked too, over several chunk sizes and several
  * feed granularities, because the fix moves entity data inside the buffer.
+ *
+ * The framing dropped must not stay in the buffer until the last chunk
+ * either: a chunk-size line may carry a long extension, which no limit on the
+ * entity counts, so many small chunks could hold far more memory than their
+ * data.
  */
 
 #include "httpparser.h"
@@ -39,6 +44,13 @@
 /* Repeat each measurement until at least this much CPU time has elapsed, so
  * that a coarse clock() (15 ms ticks on Windows) does not dominate. */
 #define MIN_CLOCKS (CLOCKS_PER_SEC / 10)
+
+/* Chunks of one byte with a long extension, for the memory check: 400 KB of
+ * framing for 200 bytes of data. */
+#define EXT_CHUNKS 200
+#define EXT_LEN 2000
+/* The headers, the data and a few chunk-size lines fit easily. */
+#define MAX_BUFFERED 16384
 
 static const char REQUEST_HEAD[] = "NOTIFY /evt HTTP/1.1\r\n"
 				   "HOST: 127.0.0.1:49152\r\n"
@@ -223,12 +235,80 @@ out:
 	return failed;
 }
 
+/* The buffer must not keep the framing of the chunks already parsed. */
+static int check_memory(void)
+{
+	static const size_t blocks[] = {1, 1000, 4096, 65536};
+	size_t cap = sizeof REQUEST_HEAD + EXT_CHUNKS * (EXT_LEN + 16) + 16;
+	char *msg = malloc(cap);
+	char *p = msg;
+	size_t msg_len;
+	size_t i;
+	int failed = 0;
+
+	if (!msg) {
+		return 1;
+	}
+	memcpy(p, REQUEST_HEAD, sizeof REQUEST_HEAD - 1);
+	p += sizeof REQUEST_HEAD - 1;
+	for (i = 0; i < EXT_CHUNKS; i++) {
+		memcpy(p, "1;", 2);
+		p += 2;
+		memset(p, 'x', EXT_LEN);
+		p += EXT_LEN;
+		memcpy(p, "\r\nZ\r\n", 5);
+		p += 5;
+	}
+	memcpy(p, "0\r\n\r\n", 5);
+	p += 5;
+	msg_len = (size_t)(p - msg);
+	for (i = 0; i < sizeof blocks / sizeof blocks[0]; i++) {
+		http_parser_t parser;
+		parse_status_t status = PARSE_INCOMPLETE;
+		size_t peak = 0;
+		size_t off = 0;
+
+		parser_request_init(&parser);
+		while (off < msg_len &&
+			status != (parse_status_t)PARSE_SUCCESS &&
+			status != (parse_status_t)PARSE_FAILURE) {
+			size_t n = msg_len - off < blocks[i] ? msg_len - off
+							     : blocks[i];
+
+			status = parser_append(&parser, msg + off, n);
+			off += n;
+			if (parser.msg.msg.length > peak) {
+				peak = parser.msg.msg.length;
+			}
+		}
+		printf("block %lu: %lu bytes sent, at most %lu buffered (max "
+		       "%d)\n",
+			(unsigned long)blocks[i],
+			(unsigned long)msg_len,
+			(unsigned long)peak,
+			MAX_BUFFERED);
+		if (status != (parse_status_t)PARSE_SUCCESS ||
+			parser.msg.entity.length != EXT_CHUNKS ||
+			peak > MAX_BUFFERED) {
+			fprintf(stderr,
+				"memory check failed: status %d, entity %lu\n",
+				(int)status,
+				(unsigned long)parser.msg.entity.length);
+			failed = 1;
+		}
+		httpmsg_destroy(&parser.msg);
+	}
+	free(msg);
+	return failed;
+}
+
 int main(void)
 {
 	int failed = 0;
 
 	failed |= check_entity();
 	failed |= check_cost();
+	failed |= check_memory();
 
 	return failed ? EXIT_FAILURE : EXIT_SUCCESS;
 }
