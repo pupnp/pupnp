@@ -88,6 +88,34 @@ Version 22.5.0
   without a NUL was read past its end. No caller in the library passes
   such a URL.
 
+- PR #748: Prefer an interface with link when none is named. With a
+  NULL interface name, UpnpInit2() took the first interface that was
+  up, also one without carrier, such as a bridge without ports, and
+  discovery failed. Behaviour change: an interface with link and an
+  IPv4 address is now used if there is one.
+
+- PR #744: Take only digits in a Content-Length and in a chunk size.
+  A sign, leading whitespace and, in a chunk size, a "0x" prefix were
+  accepted too, so two recipients could frame the same bytes
+  differently. Such a message now fails with 400.
+
+- PR #746: Return NULL from ixmlNode_getLastChild() for a node without
+  children, as ixml.h documents. Behaviour change: it returned the node
+  itself.
+
+- PR #747: Give the nodes of an inserted clone their owner document.
+  It was set on the top node only, so the nodes below it could not be
+  changed. Behaviour change: the nodes of a cloned document now belong
+  to it, and need ixmlDocument_importNode() to be appended to another
+  document.
+
+- PR #745: Check UTF-8 in the XML parser on every platform and accept
+  it in CDATA sections. Where char is unsigned, as on ARM, invalid
+  UTF-8 was accepted; elsewhere sequences longer than needed were, and
+  a character outside ASCII in a CDATA section was refused. Behaviour
+  change: a document that is not UTF-8, for example Latin-1, is now
+  refused on ARM too, unless ixmlRelaxParser() is used.
+
 
 *******************************************************************************
 Version 22.4.1
