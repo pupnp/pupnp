@@ -98,16 +98,6 @@ struct SSDPSockArray
 	#endif /* INCLUDE_CLIENT_APIS */
 };
 
-	#ifdef INCLUDE_DEVICE_APIS
-static const char SERVICELIST_STR[] = "serviceList";
-
-enum type_match
-{
-	TYPE_NO_MATCH,
-	TYPE_SAME_VERSION,
-	TYPE_LOWER_VERSION
-};
-
 /*!
  * \brief Parses the version of a device or service type.
  *
@@ -132,17 +122,7 @@ static int parse_type_version(
 	return version;
 }
 
-/*!
- * \brief Matches a searched device or service type against our own.
- *
- * Both are "<name>:<version>": the names must be equal and the version
- * searched for not greater than ours.
- */
-static enum type_match match_type_version(
-	/*! [in] Type in the search target. */
-	const char *searched,
-	/*! [in] Type of the device or service. */
-	const char *own)
+enum type_match match_type_version(const char *searched, const char *own)
 {
 	const char *searchedColon = strrchr(searched, ':');
 	const char *ownColon = strrchr(own, ':');
@@ -168,6 +148,9 @@ static enum type_match match_type_version(
 
 	return TYPE_NO_MATCH;
 }
+
+	#ifdef INCLUDE_DEVICE_APIS
+static const char SERVICELIST_STR[] = "serviceList";
 
 int AdvertiseAndReply(int AdFlag,
 	UpnpDevice_Handle Hnd,
