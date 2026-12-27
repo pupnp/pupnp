@@ -878,10 +878,63 @@ static char *StrTok(
 	return NULL;
 }
 
+	/*! Largest off_t, which has only 32 bits on some platforms. */
+	#define OFF_T_MAX \
+		(sizeof(off_t) < sizeof(int64_t) ? (off_t)INT32_MAX \
+						 : (off_t)INT64_MAX)
+
+/*!
+ * \brief Skips spaces and tabs.
+ */
+static const char *SkipBlanks(const char *Str)
+{
+	while (*Str == ' ' || *Str == '\t')
+		Str++;
+
+	return Str;
+}
+
+/*!
+ * \brief Reads a byte position: a run of decimal digits, without a sign.
+ *
+ * A position that does not fit in an off_t is valid, and lies after the end
+ * of any file. It is read as the largest off_t.
+ *
+ * \return 1 if a position was read, 0 if there is no digit at *Str.
+ */
+static int ScanBytePosition(
+	/*! [in,out] The string; moved past the digits. */
+	const char **Str,
+	/*! [out] The position. */
+	off_t *Position)
+{
+	const char *Ptr = *Str;
+	off_t Value = 0;
+	int Digit;
+
+	while (isdigit((unsigned char)*Ptr)) {
+		Digit = *Ptr - '0';
+		if (Value > (OFF_T_MAX - Digit) / 10)
+			Value = OFF_T_MAX;
+		else
+			Value = Value * 10 + Digit;
+		Ptr++;
+	}
+	if (Ptr == *Str)
+		return 0;
+	*Str = Ptr;
+	*Position = Value;
+
+	return 1;
+}
+
 /*!
  * \brief Returns a range of integers from a string.
  *
- * \return Always returns 1.
+ * The range is "first-last", "first-" or "-suffix length" (RFC 9110,
+ * 14.1.1). The number that is not there is returned as -1.
+ *
+ * \return 1, or -1 if there is no valid range.
  */
 static int GetNextRange(
 	/*! string containing the token / range. */
@@ -891,42 +944,22 @@ static int GetNextRange(
 	/*! gets the last byte of the token. */
 	off_t *LastByte)
 {
-	char *Ptr;
-	char *Tok;
-	int i;
-	int64_t F = -1;
-	int64_t L = -1;
-	int Is_Suffix_byte_Range = 1;
+	const char *Tok;
+	int HasFirst;
+	int HasLast;
 
+	*FirstByte = -1;
+	*LastByte = -1;
 	if (*SrcRangeStr == NULL)
 		return -1;
-	Tok = StrTok(SrcRangeStr, ",");
-	if ((Ptr = strstr(Tok, "-")) == NULL)
+	Tok = SkipBlanks(StrTok(SrcRangeStr, ","));
+	HasFirst = ScanBytePosition(&Tok, FirstByte);
+	if (*Tok != '-')
 		return -1;
-	*Ptr = ' ';
-	#ifdef _WIN32
-	sscanf_s(Tok, "%" SCNd64 "%" SCNd64, &F, &L);
-	#else
-	sscanf(Tok, "%" SCNd64 "%" SCNd64, &F, &L);
-	#endif
-	if (F == -1 || L == -1) {
-		*Ptr = '-';
-		for (i = 0; i < (int)strlen(Tok); i++) {
-			if (Tok[i] == '-') {
-				break;
-			} else if (isdigit((unsigned char)Tok[i])) {
-				Is_Suffix_byte_Range = 0;
-				break;
-			}
-		}
-		if (Is_Suffix_byte_Range) {
-			*FirstByte = (off_t)L;
-			*LastByte = (off_t)F;
-			return 1;
-		}
-	}
-	*FirstByte = (off_t)F;
-	*LastByte = (off_t)L;
+	Tok++;
+	HasLast = ScanBytePosition(&Tok, LastByte);
+	if (*SkipBlanks(Tok) != '\0' || (!HasFirst && !HasLast))
+		return -1;
 
 	return 1;
 }
@@ -1026,7 +1059,7 @@ static int CreateHTTPRangeResponseHeader(
 				free(RangeInput);
 				return HTTP_INTERNAL_SERVER_ERROR;
 			}
-		} else if (FirstByte == -1 && LastByte > 0) {
+		} else if (FirstByte == -1 && LastByte > 0 && FileLength > 0) {
 			if (LastByte >= FileLength) {
 				Instr->RangeOffset = 0;
 				Instr->ReadSendSize = FileLength;
