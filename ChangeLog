@@ -116,6 +116,11 @@ Version 22.5.0
   change: a document that is not UTF-8, for example Latin-1, is now
   refused on ARM too, unless ixmlRelaxParser() is used.
 
+- PR #740: Parse a chunked entity in linear time. Each chunk moved the
+  rest of the buffer, so many small chunks cost quadratic time. The
+  chunk framing, including long chunk extensions, is still dropped
+  while the entity is parsed.
+
 
 *******************************************************************************
 Version 22.4.1
