@@ -94,6 +94,8 @@ int ssdp_is_local_source(const struct sockaddr_storage *source)
 	struct in_addr netmask;
 	struct in6_addr own6;
 	uint32_t a;
+	unsigned bits;
+	unsigned i;
 
 	switch (source->ss_family) {
 	case AF_INET:
@@ -112,15 +114,21 @@ int ssdp_is_local_source(const struct sockaddr_storage *source)
 		       (own4.s_addr & netmask.s_addr);
 	case AF_INET6:
 		src6 = &((const struct sockaddr_in6 *)source)->sin6_addr;
-		if (IN6_IS_ADDR_LOOPBACK(src6) || IN6_IS_ADDR_LINKLOCAL(src6))
+		/* fc00::/7 are the unique local addresses */
+		if (IN6_IS_ADDR_LOOPBACK(src6) || IN6_IS_ADDR_LINKLOCAL(src6) ||
+			(src6->s6_addr[0] & 0xFEu) == 0xFCu)
 			return 1;
-		/* As in GENA, the prefix is taken for a multiple of 8. A
-		 * length of 0 means that it is not known. */
-		return gIF_IPV6_ULA_GUA_PREFIX_LENGTH >= 8 &&
-		       inet_pton(AF_INET6, gIF_IPV6_ULA_GUA, &own6) == 1 &&
-		       memcmp(src6->s6_addr,
-			       own6.s6_addr,
-			       gIF_IPV6_ULA_GUA_PREFIX_LENGTH / 8) == 0;
+		/* A length of 0 means that the prefix is not known. */
+		bits = gIF_IPV6_ULA_GUA_PREFIX_LENGTH;
+		if (bits == 0 || bits > 128 ||
+			inet_pton(AF_INET6, gIF_IPV6_ULA_GUA, &own6) != 1)
+			return 0;
+		for (i = 0; i < bits; i++) {
+			if ((src6->s6_addr[i / 8] ^ own6.s6_addr[i / 8]) &
+				(0x80u >> (i % 8)))
+				return 0;
+		}
+		return 1;
 	default:
 		return 0;
 	}

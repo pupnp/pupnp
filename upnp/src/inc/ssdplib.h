@@ -329,7 +329,8 @@ void advertiseAndReplyThread(
  * The source of a datagram can be forged, and the replies are larger than the
  * request: answering any address would let the device be used to flood a third
  * party. The networks are the ones gena_validate_delivery_urls() accepts, plus
- * loopback and link-local, which are never routed.
+ * loopback, link-local and IPv6 unique local addresses, which are not routed on
+ * the Internet.
  *
  * \return 1 if the search may be answered, 0 otherwise.
  */
