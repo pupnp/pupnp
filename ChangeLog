@@ -2,6 +2,35 @@
 Version 22.5.0
 *******************************************************************************
 
+- GHSA-7qwx-x94j-m432: Keep sending events after the send thread pool
+  was full. An event that found the pool full stayed at the head of the
+  queue of its subscription and was never sent, and all later events
+  waited behind it, even after the pool had room again. A client that
+  filled the pool could so stop the events to another control point for
+  good. The next event now tries again, and a full pool no longer keeps
+  an event from the other subscriptions.
+
+- GHSA-wv22-4rqj-m9xr: Answer only the searches that come from the local
+  network. A device answered an M-SEARCH from any address, with replies
+  much larger than the request, so a device whose UDP port 1900 can be
+  reached from outside could be used to flood a third party through a
+  forged source address. Behaviour change: a search is now answered only
+  if it comes from a private address and the device has one too, from
+  the network of the interface, or from a loopback or link-local
+  address.
+
+- GHSA-4rq8-p546-hqx2: Escape the variable values in GENA events. The
+  values given to UpnpNotify() and UpnpAcceptSubscription() were written
+  into the event as they were, so a '&' or '<' in one made the event
+  malformed XML. Behaviour change: an application that escapes the
+  values itself must stop doing so. UpnpNotifyExt() and
+  UpnpAcceptSubscriptionExt() are unchanged.
+
+- GHSA-r59f-p25m-x9jx: Refuse a URL with a host and port longer than 255
+  characters. The end was cut off, so a port with many leading zeros
+  became another port, or the default one, and the library connected to
+  it. Such a URL now gives UPNP_E_INVALID_URL.
+
 - PR #728: Fail a deep element clone when its children cannot be
   cloned. ixmlNode_cloneNode() on an element returned the element
   without its children, as a successful clone, when cloning them ran
