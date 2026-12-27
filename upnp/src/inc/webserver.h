@@ -52,8 +52,6 @@ struct SendInstruction
 	off_t RangeOffset;
 	/*! Read from local source and send on the network. */
 	off_t ReadSendSize;
-	/*! Recv from the network and write into local file. */
-	long RecvWriteSize;
 	/*! CorsHeader. */
 	const void *CorsHeader;
 	/*! Cookie associated with the virtualDir. */
