@@ -75,6 +75,17 @@
 
 		#include "posix_overwrites.h" // IWYU pragma: keep
 
+/*!
+ * \brief Return 1 if the ST of a search reply is the search target.
+ *
+ * The ST of the reply is the ST of the M-SEARCH. memptr_cmp() is an
+ * exact compare: a prefix is not a match.
+ */
+static int st_matches_search(memptr *st, const char *search_target)
+{
+	return memptr_cmp(st, search_target) == 0;
+}
+
 /*! A search result queued on gRecvThreadPool. */
 typedef struct
 {
@@ -341,40 +352,22 @@ void ssdp_handle_ctrlpt_msg(
 			/*hdr_value.buf[ hdr_value.length ] = '\0'; */
 			while (node != NULL) {
 				searchArg = node->item;
-				/* check for match of ST header and search
-				 * target */
+				/* The ST of a search reply is the ST of the
+				 * M-SEARCH. A prefix compare, or a check of
+				 * only the kind of ST, accepted a reply for
+				 * another target. ssdp:all still takes every
+				 * valid reply. */
 				switch (searchArg->requestType) {
 				case SSDP_ALL:
 					matched = 1;
 					break;
 				case SSDP_ROOTDEVICE:
-					matched = (event.RequestType ==
-						   SSDP_ROOTDEVICE);
-					break;
 				case SSDP_DEVICEUDN:
-					matched = !strncmp(
-						searchArg->searchTarget,
-						hdr_value.buf,
-						hdr_value.length);
+				case SSDP_DEVICETYPE:
+				case SSDP_SERVICE:
+					matched = st_matches_search(&hdr_value,
+						searchArg->searchTarget);
 					break;
-				case SSDP_DEVICETYPE: {
-					size_t m = min(hdr_value.length,
-						strlen(searchArg->searchTarget));
-					matched = !strncmp(
-						searchArg->searchTarget,
-						hdr_value.buf,
-						m);
-					break;
-				}
-				case SSDP_SERVICE: {
-					size_t m = min(hdr_value.length,
-						strlen(searchArg->searchTarget));
-					matched = !strncmp(
-						searchArg->searchTarget,
-						hdr_value.buf,
-						m);
-					break;
-				}
 				default:
 					matched = 0;
 					break;
