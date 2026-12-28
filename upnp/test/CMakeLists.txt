@@ -8,6 +8,34 @@ UPNP_Add_Unit_Test(test-upnp-virtual-dir test_virtual_dir.c)
 UPNP_Add_Unit_Test(test-upnp-webserver-setters test_webserver_setters.c)
 UPNP_Add_Unit_Test(test-upnp-ssdp-multi-device test_ssdp_multi_device.c)
 UPNP_Add_Unit_Test(test-upnp-ssdp-type-version test_ssdp_type_version.c)
+# ssdp_handle_ctrlpt_msg() has hidden visibility in the shared library, so
+# this test links the static library only. A reply is taken only when its
+# ST is the target of the search.
+if(UPNP_BUILD_STATIC AND UPNP_ENABLE_CLIENT_API AND UPNP_ENABLE_SSDP)
+	add_executable(test-upnp-ssdp-ctrlpt-st test_ssdp_ctrlpt_st.c)
+	target_link_libraries(test-upnp-ssdp-ctrlpt-st PRIVATE upnp_static)
+	target_include_directories(
+		test-upnp-ssdp-ctrlpt-st
+		PRIVATE ${PUPNP_BINARY_DIR}
+		PRIVATE ${PUPNP_BINARY_DIR}/upnp/inc
+		PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../inc
+		PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src/inc
+		PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src/threadutil
+		PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../ixml/inc
+	)
+	target_compile_definitions(test-upnp-ssdp-ctrlpt-st
+		PRIVATE $<$<BOOL:${MSVC}>:UPNP_USE_MSVCPP>)
+	if(HAVE_MACRO_PREFIX_MAP)
+		target_compile_options(
+			test-upnp-ssdp-ctrlpt-st
+			PRIVATE -fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=.
+		)
+	endif()
+	add_test(NAME test-upnp-ssdp-ctrlpt-st
+		COMMAND test-upnp-ssdp-ctrlpt-st)
+	set_tests_properties(test-upnp-ssdp-ctrlpt-st
+		PROPERTIES RESOURCE_LOCK upnp_stack)
+endif()
 # MD5 has hidden visibility in the shared library: compile md5.c into the
 # test. It uses no other part of the library.
 add_executable(test-upnp-md5 test_md5.c
