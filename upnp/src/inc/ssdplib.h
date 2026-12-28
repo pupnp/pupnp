@@ -74,6 +74,15 @@ typedef enum SsdpSearchType
 	SSDP_SERVICE
 } SType;
 
+/*! Result of matching two device or service types, see
+ * match_type_version(). */
+enum type_match
+{
+	TYPE_NO_MATCH,
+	TYPE_SAME_VERSION,
+	TYPE_LOWER_VERSION
+};
+
 #define BUFSIZE (size_t)2500
 #define SSDP_IP "239.255.255.250"
 #define SSDP_IPV6_LINKLOCAL "FF02::C"
@@ -178,6 +187,20 @@ typedef int (*ParserFun)(char *, SsdpEvent *);
  *
  * @{
  */
+
+/*!
+ * \brief Matches a searched device or service type against another.
+ *
+ * Both are "<name>:<version>": the names must be equal and the version
+ * searched for not greater than the other one.
+ *
+ * \return TYPE_NO_MATCH, TYPE_SAME_VERSION or TYPE_LOWER_VERSION.
+ */
+enum type_match match_type_version(
+	/* [in] Type in the search target. */
+	const char *searched,
+	/* [in] Type to match it against. */
+	const char *own);
 
 /*!
  * \brief Sends SSDP advertisements, replies and shutdown messages.

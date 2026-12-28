@@ -16,6 +16,11 @@
 // ran after the handle lock was released, so UpnpUnRegisterClient() could
 // return while it was still running. The UPNP_DISCOVERY_SEARCH_TIMEOUT
 // callback of searchExpired() had the same problem.
+//
+// The last two tests cover a different bug: ssdp_handle_ctrlpt_msg() compared
+// the ST of a search reply with the search target over the shorter of the
+// two, so a reply whose ST was only a prefix of the search target was taken
+// for an answer to that search.
 
 #include "upnp.h"
 #include "gtest/gtest.h"
@@ -23,7 +28,9 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
+#include <initializer_list>
 #include <mutex>
+#include <string>
 #include <thread>
 
 extern "C" {
@@ -120,20 +127,23 @@ private:
 
 // Parses a search response the way readFromSSDPSocket() does and hands it to
 // the control point.
-void DeliverSearchResponse()
+void DeliverSearchResponse(const char *st = "ssdp:all")
 {
-	static const char resp[] = "HTTP/1.1 200 OK\r\n"
-				   "CACHE-CONTROL: max-age=1800\r\n"
-				   "EXT:\r\n"
-				   "LOCATION: http://127.0.0.1:1/desc.xml\r\n"
-				   "SERVER: test/1.0 UPnP/1.0\r\n"
-				   "ST: ssdp:all\r\n"
-				   "USN: uuid:test::upnp:rootdevice\r\n"
-				   "\r\n";
+	const std::string resp = std::string("HTTP/1.1 200 OK\r\n"
+					     "CACHE-CONTROL: max-age=1800\r\n"
+					     "EXT:\r\n"
+					     "LOCATION: "
+					     "http://127.0.0.1:1/desc.xml\r\n"
+					     "SERVER: test/1.0 UPnP/1.0\r\n"
+					     "ST: ") +
+				 st +
+				 "\r\n"
+				 "USN: uuid:test::upnp:rootdevice\r\n"
+				 "\r\n";
 	http_parser_t parser;
 	parser_response_init(&parser, HTTPMETHOD_MSEARCH);
-	ASSERT_EQ(
-		parser_append(&parser, resp, sizeof(resp) - 1), PARSE_SUCCESS);
+	ASSERT_EQ(parser_append(&parser, resp.c_str(), resp.size()),
+		PARSE_SUCCESS);
 	sockaddr_storage from{};
 	auto *sin = reinterpret_cast<sockaddr_in *>(&from);
 	sin->sin_family = AF_INET;
@@ -370,4 +380,108 @@ int main(int argc, char **argv)
 {
 	::testing::InitGoogleTest(&argc, argv);
 	return RUN_ALL_TESTS();
+}
+
+namespace
+{
+
+// Counts the search results handed to the application.
+std::atomic<int> g_results{0};
+
+int result_callback(Upnp_EventType type, void *, void *)
+{
+	if (type == UPNP_DISCOVERY_SEARCH_RESULT)
+		g_results++;
+	return 0;
+}
+
+// Delivers one search reply per search target in st and returns how many of
+// them were taken for an answer to the one search that is running. The
+// replies are handed to the control point while every gRecvThreadPool worker
+// is held, so that none of their jobs has run yet; filling the pool a second
+// time afterwards returns once all of them have.
+int ResultsFor(std::initializer_list<const char *> st)
+{
+	WorkerGate busy;
+	if (!busy.Fill(&gRecvThreadPool, HIGH_PRIORITY))
+		return -1;
+	g_results = 0;
+	for (const char *target : st)
+		DeliverSearchResponse(target);
+	busy.Release();
+
+	WorkerGate drain;
+	if (!drain.Fill(&gRecvThreadPool, LOW_PRIORITY))
+		return -1;
+	drain.Release();
+
+	return g_results;
+}
+
+} // namespace
+
+// A reply is an answer to a search for a device or service type only if it
+// carries that type: the same name and a version that is not lower.
+TEST(SsdpCtrlptTestSuite, search_result_needs_the_searched_type)
+{
+	if (UpnpInit2(nullptr, 0) != UPNP_E_SUCCESS)
+		GTEST_SKIP() << "UpnpInit2 failed (no network?)";
+
+	UpnpClient_Handle handle = -1;
+	ASSERT_EQ(UpnpRegisterClient(result_callback, nullptr, &handle),
+		UPNP_E_SUCCESS);
+	int cookie = 0;
+	// The M-SEARCH may not leave the host; only the search entry matters.
+	(void)UpnpSearchAsync(
+		handle, 30, "urn:schemas-upnp-org:device:Target:1", &cookie);
+
+	EXPECT_EQ(ResultsFor({
+			  // Shorter name, a prefix of the searched one.
+			  "urn:schemas-upnp-org:device:T",
+			  // The searched type with more after it.
+			  "urn:schemas-upnp-org:device:Target:1:1",
+			  // Another type of the same family.
+			  "urn:schemas-upnp-org:device:Other:1",
+			  // A service type, not a device type.
+			  "urn:schemas-upnp-org:service:Target:1",
+			  // Lower version than the one searched for.
+			  "urn:schemas-upnp-org:device:Target:0",
+		  }),
+		0);
+	// The searched type itself, and the same type in a higher version.
+	EXPECT_EQ(ResultsFor({"urn:schemas-upnp-org:device:Target:1",
+			  "urn:schemas-upnp-org:device:Target:12"}),
+		2);
+
+	ASSERT_EQ(UpnpUnRegisterClient(handle), UPNP_E_SUCCESS);
+	UpnpFinish();
+}
+
+// A reply is an answer to a search for one device only if it carries that
+// device's UDN, not a part of it.
+TEST(SsdpCtrlptTestSuite, search_result_needs_the_whole_udn)
+{
+	if (UpnpInit2(nullptr, 0) != UPNP_E_SUCCESS)
+		GTEST_SKIP() << "UpnpInit2 failed (no network?)";
+
+	UpnpClient_Handle handle = -1;
+	ASSERT_EQ(UpnpRegisterClient(result_callback, nullptr, &handle),
+		UPNP_E_SUCCESS);
+	int cookie = 0;
+	(void)UpnpSearchAsync(handle,
+		30,
+		"uuid:11112222-3333-4444-5555-666677778888",
+		&cookie);
+
+	EXPECT_EQ(ResultsFor({
+			  // A prefix of the UDN searched for.
+			  "uuid:1111",
+			  // Another UDN that starts the same way.
+			  "uuid:11112222-3333-4444-5555-666677778889",
+		  }),
+		0);
+	EXPECT_EQ(ResultsFor({"uuid:11112222-3333-4444-5555-666677778888"}), 1);
+
+	ASSERT_EQ(UpnpUnRegisterClient(handle), UPNP_E_SUCCESS);
+	UpnpFinish();
 }
