@@ -68,6 +68,45 @@ void linecopylen(char dest[LINE_SIZE], const char *src, size_t srclen)
 	dest[len] = '\0';
 }
 
+/*!
+ * \brief Return 1 if c may appear in an XML name, 0 otherwise.
+ *
+ * The ASCII characters XML 1.0 allows in a Name, and nothing else. A byte
+ * above 127 is left to the XML parser: no byte of a multi-byte character can
+ * end a tag, which is what this is about.
+ */
+static int is_name_byte(
+	/*! [in] Byte to check. */
+	int c,
+	/*! [in] 1 for the first byte of the name, 0 for the rest. */
+	int first)
+{
+	if (c > 127)
+		return 1;
+	if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' ||
+		c == ':')
+		return 1;
+	if (!first && ((c >= '0' && c <= '9') || c == '-' || c == '.'))
+		return 1;
+
+	return 0;
+}
+
+int is_valid_xml_name(const char *name)
+{
+	const unsigned char *s = (const unsigned char *)name;
+	size_t i;
+
+	if (!s || !s[0])
+		return 0;
+	for (i = (size_t)0; s[i] != '\0'; i++) {
+		if (!is_name_byte(s[i], i == (size_t)0))
+			return 0;
+	}
+
+	return 1;
+}
+
 int is_rfc1918_addr(struct in_addr addr)
 {
 	uint32_t a = ntohl(addr.s_addr);

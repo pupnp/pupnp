@@ -70,6 +70,16 @@ void namecopy(
 	const char *src);
 
 /*!
+ * \brief Return 1 if name can be the name of an XML element, 0 otherwise.
+ *
+ * The library writes such names into the XML it generates, where nothing
+ * escapes them: a name that is not a name there is markup.
+ */
+int is_valid_xml_name(
+	/*! [in] Name to check. */
+	const char *name);
+
+/*!
  * \brief Return 1 if addr is an RFC 1918 private address, 0 otherwise.
  */
 int is_rfc1918_addr(
