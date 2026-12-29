@@ -936,6 +936,25 @@ if(UPNP_BUILD_STATIC)
 	)
 endif()
 
+# A state variable or argument name becomes an element name in the XML the
+# library generates, where nothing escapes it: a name holding markup wrote
+# that markup into the action, the property set or the event.
+UPNP_Add_Unit_Test(test-upnp-xml-names test_xml_names.c)
+if(UPNP_BUILD_SHARED)
+	target_link_libraries(test-upnp-xml-names PRIVATE
+		Threads::Threads
+		$<$<BOOL:${SOCKET_LIBRARY}>:${SOCKET_LIBRARY}>
+		$<$<BOOL:${NSL_LIBRARY}>:${NSL_LIBRARY}>
+	)
+endif()
+if(UPNP_BUILD_STATIC)
+	target_link_libraries(test-upnp-xml-names-static PRIVATE
+		Threads::Threads
+		$<$<BOOL:${SOCKET_LIBRARY}>:${SOCKET_LIBRARY}>
+		$<$<BOOL:${NSL_LIBRARY}>:${NSL_LIBRARY}>
+	)
+endif()
+
 # Without the internal web server there is no HTTP server: these tests need
 # one to serve a description, a SOAP or GENA request or a file, or they use
 # the web_server_ut_* hooks. Neither build nor run them.
@@ -972,6 +991,7 @@ if(NOT UPNP_ENABLE_WEBSERVER)
 		test-upnp-soap-action-error
 		test-upnp-http-headers
 		test-upnp-http-transfer-encoding
+		test-upnp-xml-names
 	)
 		foreach(_variant IN ITEMS ${_test} ${_test}-static)
 			if(TARGET ${_variant})
