@@ -40,6 +40,7 @@
 #include "upnp.h"
 #include "upnputil.h"
 
+#include <stdint.h>
 #include <string.h>
 
 #include "posix_overwrites.h" // IWYU pragma: keep
