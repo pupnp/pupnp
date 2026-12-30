@@ -1135,11 +1135,8 @@ protected:
 		info.socket = sv[0];
 		http_parser_t parser{};
 		int timeout = 5;
-		int ret = http_RecvMessage(&info,
-			&parser,
-			HTTPMETHOD_UNKNOWN,
-			&timeout,
-			http_err);
+		int ret = http_RecvMessage(
+			&info, &parser, HTTPMETHOD_UNKNOWN, &timeout, http_err);
 		httpmsg_destroy(&parser.msg);
 
 		return ret;
@@ -1241,8 +1238,8 @@ TEST_F(LargeContentLengthTestSuite, LengthAboveALimitOf4GiBIsRejected)
 	int http_err = 0;
 	g_maxContentLength = static_cast<size_t>(UINT_MAX) + 1;
 
-	EXPECT_EQ(recvNotify("Content-Length: 4294967297\r\n\r\nHELLO",
-			  &http_err),
+	EXPECT_EQ(recvNotify(
+			  "Content-Length: 4294967297\r\n\r\nHELLO", &http_err),
 		UPNP_E_OUTOF_BOUNDS);
 	EXPECT_EQ(http_err, HTTP_REQ_ENTITY_TOO_LARGE);
 }

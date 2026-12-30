@@ -1605,8 +1605,8 @@ int http_GetHttpResponse(void *Handle,
 		else if (handle->response.ent_position == ENTREAD_USING_CHUNKED)
 			*contentLength = UPNP_USING_CHUNKED;
 		else if (handle->response.ent_position == ENTREAD_USING_CLEN)
-			*contentLength = length_to_int(
-				handle->response.content_length);
+			*contentLength =
+				length_to_int(handle->response.content_length);
 		else if (handle->response.ent_position == ENTREAD_UNTIL_CLOSE)
 			*contentLength = UPNP_UNTIL_CLOSE;
 	}
@@ -2405,8 +2405,8 @@ int http_OpenHttpGetEx(const char *url_str,
 		else if (handle->response.ent_position == ENTREAD_USING_CHUNKED)
 			*contentLength = UPNP_USING_CHUNKED;
 		else if (handle->response.ent_position == ENTREAD_USING_CLEN)
-			*contentLength = length_to_int(
-				handle->response.content_length);
+			*contentLength =
+				length_to_int(handle->response.content_length);
 		else if (handle->response.ent_position == ENTREAD_UNTIL_CLOSE)
 			*contentLength = UPNP_UNTIL_CLOSE;
 		*Handle = handle;
