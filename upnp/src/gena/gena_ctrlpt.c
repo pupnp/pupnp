@@ -237,7 +237,7 @@ static int ScheduleGenaAutoRenew(
 
 	arg = (job_arg *)malloc(sizeof(job_arg));
 	if (arg == NULL) {
-		free(RenewEvent);
+		UpnpEventSubscribe_delete(RenewEvent);
 		return_code = UPNP_E_OUTOF_MEMORY;
 		goto end_function;
 	}
