@@ -14,6 +14,7 @@
 
 #include "upnp.h"
 #include "gtest/gtest.h"
+#include <climits>
 #include <cstddef>
 #include <cstring>
 #include <string>
@@ -1089,6 +1090,159 @@ TEST_P(InvalidContentLengthTestSuite, StreamingResponseIsRejected)
 INSTANTIATE_TEST_SUITE_P(Values,
 	InvalidContentLengthTestSuite,
 	::testing::Values("abc", "", "-1", "5x", "+5", "-0", "\v5"));
+
+// content_length was an unsigned int filled from an int, so a length above
+// INT_MAX became 4294967295: UpnpHttpGetProgress() reported that as the total,
+// and a complete download of 2 GiB or more ended in UPNP_E_BAD_HTTPMSG. The
+// limit of UpnpSetMaxContentLength() is a size_t but was compared as an
+// unsigned int, so a limit of 4 GiB refused every body.
+class LargeContentLengthTestSuite : public ::testing::Test
+{
+protected:
+	size_t saved_limit_{};
+	int sv[2]{-1, -1};
+
+	void SetUp() override
+	{
+		if (sizeof(size_t) <= sizeof(unsigned int))
+			GTEST_SKIP() << "size_t is not larger than int";
+		saved_limit_ = g_maxContentLength;
+		ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, sv), 0);
+	}
+
+	void TearDown() override
+	{
+		if (sv[0] < 0)
+			return;
+		g_maxContentLength = saved_limit_;
+		close(sv[0]);
+		if (sv[1] >= 0)
+			close(sv[1]);
+	}
+
+	// Receives a NOTIFY with the given framing header and body.
+	int recvNotify(const std::string &header_and_body, int *http_err)
+	{
+		std::string msg = "NOTIFY /upnp/event HTTP/1.1\r\n"
+				  "Host: 127.0.0.1:49152\r\n" +
+				  header_and_body;
+		EXPECT_EQ(write(sv[1], msg.data(), msg.size()),
+			static_cast<ssize_t>(msg.size()));
+		close(sv[1]);
+		sv[1] = -1;
+
+		SOCKINFO info{};
+		info.socket = sv[0];
+		http_parser_t parser{};
+		int timeout = 5;
+		int ret = http_RecvMessage(
+			&info, &parser, HTTPMETHOD_UNKNOWN, &timeout, http_err);
+		httpmsg_destroy(&parser.msg);
+
+		return ret;
+	}
+};
+
+TEST_F(LargeContentLengthTestSuite, StreamingResponseReportsItsLength)
+{
+	int listen_fd = socket(AF_INET, SOCK_STREAM, 0);
+	ASSERT_GE(listen_fd, 0);
+	sockaddr_in addr{};
+	addr.sin_family = AF_INET;
+	addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+	ASSERT_EQ(bind(listen_fd,
+			  reinterpret_cast<sockaddr *>(&addr),
+			  sizeof(addr)),
+		0);
+	ASSERT_EQ(listen(listen_fd, 1), 0);
+	socklen_t len = sizeof(addr);
+	ASSERT_EQ(getsockname(
+			  listen_fd, reinterpret_cast<sockaddr *>(&addr), &len),
+		0);
+
+	std::thread server([listen_fd] {
+		int fd = accept(listen_fd, nullptr, nullptr);
+		if (fd < 0)
+			return;
+		char buf[1024];
+		(void)read(fd, buf, sizeof(buf)); /* the GET request */
+		static const char resp[] = "HTTP/1.1 200 OK\r\n"
+					   "Content-Type: text/plain\r\n"
+					   "Content-Length: 5000000000\r\n"
+					   "\r\n"
+					   "HELLO";
+		(void)write(fd, resp, sizeof(resp) - 1);
+		/* Wait for the client to close its socket. */
+		pollfd pfd{fd, POLLIN, 0};
+		while (poll(&pfd, 1, 2000) > 0) {
+			if (read(fd, buf, sizeof(buf)) <= 0)
+				break;
+		}
+		close(fd);
+	});
+
+	std::string url =
+		"http://127.0.0.1:" + std::to_string(ntohs(addr.sin_port)) +
+		"/x";
+	void *handle = nullptr;
+	char *content_type = nullptr;
+	int content_length = 0;
+	int status = 0;
+	size_t received = 0;
+	size_t total = 0;
+	int ret = http_OpenHttpGetEx(url.c_str(),
+		&handle,
+		&content_type,
+		&content_length,
+		&status,
+		0,
+		0,
+		5);
+	if (handle) {
+		http_HttpGetProgress(handle, &received, &total);
+		http_CloseHttpConnection(handle);
+	}
+	server.join();
+	close(listen_fd);
+
+	EXPECT_EQ(ret, UPNP_E_SUCCESS);
+	EXPECT_EQ(std::to_string(total), "5000000000");
+	/* It does not fit in the int. */
+	EXPECT_EQ(content_length, -1);
+}
+
+TEST_F(LargeContentLengthTestSuite, LimitOf4GiBAcceptsASmallBody)
+{
+	int http_err = 0;
+	g_maxContentLength = static_cast<size_t>(UINT_MAX) + 1;
+
+	EXPECT_EQ(recvNotify("Content-Length: 5\r\n\r\nHELLO", &http_err),
+		UPNP_E_SUCCESS)
+		<< "HTTP error " << http_err;
+}
+
+TEST_F(LargeContentLengthTestSuite, LimitOf4GiBAcceptsASmallChunk)
+{
+	int http_err = 0;
+	g_maxContentLength = static_cast<size_t>(UINT_MAX) + 1;
+
+	EXPECT_EQ(recvNotify("Transfer-Encoding: chunked\r\n\r\n"
+			     "5\r\nHELLO\r\n0\r\n\r\n",
+			  &http_err),
+		UPNP_E_SUCCESS)
+		<< "HTTP error " << http_err;
+}
+
+TEST_F(LargeContentLengthTestSuite, LengthAboveALimitOf4GiBIsRejected)
+{
+	int http_err = 0;
+	g_maxContentLength = static_cast<size_t>(UINT_MAX) + 1;
+
+	EXPECT_EQ(recvNotify(
+			  "Content-Length: 4294967297\r\n\r\nHELLO", &http_err),
+		UPNP_E_OUTOF_BOUNDS);
+	EXPECT_EQ(http_err, HTTP_REQ_ENTITY_TOO_LARGE);
+}
 
 // A chunk size was read with strtol() in base 16, which also takes a sign and
 // a "0x" prefix. RFC 9112 7.1 allows hex digits only, and a recipient that

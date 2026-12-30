@@ -224,7 +224,7 @@ typedef struct
 	/* private data -- don't touch. */
 	parser_pos_t position;
 	int ent_position;
-	unsigned int content_length;
+	size_t content_length;
 	size_t chunk_size;
 	/*! bytes of chunk framing that have been parsed out of the entity but
 	 * not yet squeezed out of the raw message buffer. They always sit

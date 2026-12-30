@@ -64,6 +64,7 @@
 #include <assert.h>
 #include <errno.h>
 #include <inttypes.h>
+#include <limits.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -403,8 +404,7 @@ int http_RecvMessage(SOCKINFO *info,
 				print_http_headers(&parser->msg);
 				if (g_maxContentLength > 0 &&
 					(parser->content_length >
-							(unsigned int)
-								g_maxContentLength ||
+							g_maxContentLength ||
 						parser->msg.entity.length >
 							g_maxContentLength)) {
 					*http_error_code =
@@ -436,8 +436,7 @@ int http_RecvMessage(SOCKINFO *info,
 				 * entity accumulation */
 				if (g_maxContentLength > 0 &&
 					parser->msg.entity.length >
-						(unsigned int)
-							g_maxContentLength) {
+						g_maxContentLength) {
 					*http_error_code =
 						HTTP_REQ_ENTITY_TOO_LARGE;
 					line = __LINE__;
@@ -451,8 +450,7 @@ int http_RecvMessage(SOCKINFO *info,
 				 * post */
 				if (g_maxContentLength > 0 &&
 					parser->msg.entity.length >
-						(unsigned int)
-							g_maxContentLength) {
+						g_maxContentLength) {
 					*http_error_code =
 						HTTP_REQ_ENTITY_TOO_LARGE;
 					line = __LINE__;
@@ -469,8 +467,7 @@ int http_RecvMessage(SOCKINFO *info,
 				if (g_maxContentLength > 0 &&
 					((parser->content_length > 0 &&
 						 parser->content_length >
-							 (unsigned int)
-								 g_maxContentLength) ||
+							 g_maxContentLength) ||
 						parser->msg.entity.length >
 							g_maxContentLength)) {
 					*http_error_code =
@@ -1289,6 +1286,16 @@ static int ReadResponseLineAndHeaders(
 	return PARSE_OK;
 }
 
+/*!
+ * \brief Converts a content length for the functions that report it in an int.
+ *
+ * \return The length, or -1 if it does not fit.
+ */
+static int length_to_int(size_t length)
+{
+	return length > (size_t)INT_MAX ? -1 : (int)length;
+}
+
 /************************************************************************
  * Function: http_HttpGetProgress
  *
@@ -1598,7 +1605,8 @@ int http_GetHttpResponse(void *Handle,
 		else if (handle->response.ent_position == ENTREAD_USING_CHUNKED)
 			*contentLength = UPNP_USING_CHUNKED;
 		else if (handle->response.ent_position == ENTREAD_USING_CLEN)
-			*contentLength = (int)handle->response.content_length;
+			*contentLength =
+				length_to_int(handle->response.content_length);
 		else if (handle->response.ent_position == ENTREAD_UNTIL_CLOSE)
 			*contentLength = UPNP_UNTIL_CLOSE;
 	}
@@ -2397,7 +2405,8 @@ int http_OpenHttpGetEx(const char *url_str,
 		else if (handle->response.ent_position == ENTREAD_USING_CHUNKED)
 			*contentLength = UPNP_USING_CHUNKED;
 		else if (handle->response.ent_position == ENTREAD_USING_CLEN)
-			*contentLength = (int)handle->response.content_length;
+			*contentLength =
+				length_to_int(handle->response.content_length);
 		else if (handle->response.ent_position == ENTREAD_UNTIL_CLOSE)
 			*contentLength = UPNP_UNTIL_CLOSE;
 		*Handle = handle;

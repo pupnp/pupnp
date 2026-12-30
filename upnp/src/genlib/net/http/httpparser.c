@@ -60,6 +60,7 @@
 #include <ctype.h>
 #include <limits.h>
 #include <stdarg.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -1815,8 +1816,7 @@ static UPNP_INLINE parse_status_t parser_parse_chunky_body(
 
 		/* Check content length limit during chunked accumulation */
 		if (g_maxContentLength > 0 &&
-			parser->msg.entity.length >
-				(unsigned int)g_maxContentLength) {
+			parser->msg.entity.length > g_maxContentLength) {
 			parser->http_error_code = HTTP_REQ_ENTITY_TOO_LARGE;
 			return PARSE_FAILURE;
 		}
@@ -1978,7 +1978,7 @@ static UPNP_INLINE parse_status_t parser_parse_chunky_entity(
 	} else {
 		/* Check if this single chunk exceeds the max content length */
 		if (g_maxContentLength > 0 &&
-			parser->chunk_size > (unsigned int)g_maxContentLength) {
+			parser->chunk_size > g_maxContentLength) {
 			parser->http_error_code = HTTP_REQ_ENTITY_TOO_LARGE;
 			return PARSE_FAILURE;
 		}
@@ -2020,6 +2020,34 @@ static UPNP_INLINE parse_status_t parser_parse_entity_until_close(
 	parser->scanner.cursor = cursor;
 
 	return PARSE_INCOMPLETE_ENTITY; /* add anything */
+}
+
+/************************************************************************
+ * Function: digits_to_size
+ *
+ * Parameters:
+ *	IN const memptr* text ;	Decimal digits, see is_number()
+ *
+ * Description: Converts decimal digits to a size.
+ *
+ * Returns:
+ *	 the number, or SIZE_MAX if it does not fit, which g_maxContentLength
+ *	 rejects
+ ************************************************************************/
+static size_t digits_to_size(const memptr *text)
+{
+	size_t value = (size_t)0;
+	size_t digit;
+	size_t i;
+
+	for (i = (size_t)0; i < text->length; i++) {
+		digit = (size_t)(text->buf[i] - '0');
+		if (value > (SIZE_MAX - digit) / 10)
+			return SIZE_MAX;
+		value = value * 10 + digit;
+	}
+
+	return value;
 }
 
 /************************************************************************
@@ -2150,16 +2178,12 @@ parse_status_t parser_get_entity_read_method(http_parser_t *parser)
 	}
 	/* * use content length */
 	if (httpmsg_find_hdr(h_msg, HDR_CONTENT_LENGTH, &hdr_value)) {
-		int length = raw_to_int(&hdr_value, 10);
-
-		/* Digits only but too large: content_length becomes the
-		 * largest value, which g_maxContentLength rejects. Anything
-		 * else is not a length (RFC 9112 6.3). */
-		if (length < 0 && !is_number(&hdr_value, 10)) {
+		/* Anything but digits is not a length (RFC 9112 6.3). */
+		if (!is_number(&hdr_value, 10)) {
 			parser->http_error_code = HTTP_BAD_REQUEST;
 			return PARSE_FAILURE;
 		}
-		parser->content_length = (unsigned int)length;
+		parser->content_length = digits_to_size(&hdr_value);
 		parser->ent_position = ENTREAD_USING_CLEN;
 		return PARSE_CONTINUE_1;
 	}

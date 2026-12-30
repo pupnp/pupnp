@@ -1844,16 +1844,16 @@ static int http_RecvPostMessage(
 	}
 	if (g_maxContentLength > 0 &&
 		parser->ent_position == ENTREAD_USING_CLEN &&
-		(size_t)parser->content_length > g_maxContentLength) {
+		parser->content_length > g_maxContentLength) {
 		UpnpPrintf(UPNP_ERROR,
 			HTTP,
 			__FILE__,
 			__LINE__,
-			"POST body of %u bytes exceeds the %lu byte limit; "
+			"POST body of %lu bytes exceeds the %lu byte limit; "
 			"rejecting with %d. Raise it with "
 			"UpnpSetMaxContentLength() if larger uploads are "
 			"expected.\n",
-			parser->content_length,
+			(unsigned long)parser->content_length,
 			(unsigned long)g_maxContentLength,
 			HTTP_REQ_ENTITY_TOO_LARGE);
 		return HTTP_REQ_ENTITY_TOO_LARGE;
