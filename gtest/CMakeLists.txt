@@ -655,3 +655,33 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND UPNP_BUILD_STATIC AND UPNP_ENABLE_DEV
 		TEST_SUFFIX -static
 	)
 endif()
+
+# regression test: a subscription whose renewal cannot be scheduled must not
+# stay in the list of the client; wraps TimerThreadSchedule() through the GNU
+# ld/lld --wrap option, so Linux only, and internal, so static only; the client
+# needs the internal web server.
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND UPNP_BUILD_STATIC AND UPNP_ENABLE_CLIENT_API AND UPNP_ENABLE_GENA AND UPNP_ENABLE_WEBSERVER)
+	add_executable(test_gena_subscribe_fail-static test_gena_subscribe_fail.cpp)
+	target_link_libraries(test_gena_subscribe_fail-static PRIVATE upnp_static GTest::gtest)
+	target_link_options(test_gena_subscribe_fail-static PRIVATE
+		-Wl,--wrap=TimerThreadSchedule
+	)
+	target_include_directories(test_gena_subscribe_fail-static PRIVATE
+		${CMAKE_CURRENT_SOURCE_DIR}/../upnp/src/inc/
+		${CMAKE_CURRENT_SOURCE_DIR}/../upnp/src/threadutil/
+	)
+	if(HAVE_MACRO_PREFIX_MAP)
+		target_compile_options(test_gena_subscribe_fail-static
+			PRIVATE -fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=
+		)
+	endif()
+	gtest_add_tests(
+		TARGET test_gena_subscribe_fail-static
+		TEST_PREFIX test-upnp-
+		TEST_SUFFIX -static
+		TEST_LIST GTEST_test_gena_subscribe_fail_static
+	)
+	# This test starts the UPnP stack, see UPNP_Add_Unit_Test.
+	set_tests_properties(${GTEST_test_gena_subscribe_fail_static}
+		PROPERTIES RESOURCE_LOCK upnp_stack)
+endif()
