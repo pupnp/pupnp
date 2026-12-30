@@ -2215,7 +2215,8 @@ UPNP_EXPORT_SPEC int UpnpOpenHttpGet(
 	void **handle,
 	/*! [in,out] A buffer to store the media type of the item. */
 	char **contentType,
-	/*! [in,out] A pointer to store the length of the item. */
+	/*! [in,out] A pointer to store the length of the item. It is -1 if
+	 * the length is above INT_MAX; UpnpHttpGetProgress() gives it then. */
 	int *contentLength,
 	/*! [in,out] The status returned on receiving a response message. */
 	int *httpStatus,
@@ -2264,7 +2265,8 @@ UPNP_EXPORT_SPEC int UpnpOpenHttpGetProxy(
 	void **handle,
 	/*! [in,out] A buffer to store the media type of the item. */
 	char **contentType,
-	/*! [in,out] A pointer to store the length of the item. */
+	/*! [in,out] A pointer to store the length of the item. It is -1 if
+	 * the length is above INT_MAX; UpnpHttpGetProgress() gives it then. */
 	int *contentLength,
 	/*! [in,out] The status returned on receiving a response message. */
 	int *httpStatus,
@@ -2311,7 +2313,8 @@ UPNP_EXPORT_SPEC int UpnpOpenHttpGetEx(
 	void **handle,
 	/*! [in,out] A buffer to store the media type of the item. */
 	char **contentType,
-	/*! [in,out] A buffer to store the length of the item. */
+	/*! [in,out] A buffer to store the length of the item. It is -1 if
+	 * the length is above INT_MAX; UpnpHttpGetProgress() gives it then. */
 	int *contentLength,
 	/*! [in,out] The status returned on receiving a response message from
 	   the remote server. */
@@ -2672,7 +2675,8 @@ UPNP_EXPORT_SPEC int UpnpGetHttpResponse(
 	UpnpString *headers,
 	/*! [out] A buffer to store the media type of the item. */
 	char **contentType,
-	/*! [out] A pointer to store the length of the item. */
+	/*! [out] A pointer to store the length of the item. It is -1 if
+	 * the length is above INT_MAX; UpnpHttpGetProgress() gives it then. */
 	int *contentLength,
 	/*! [out] The status returned on receiving a response message. */
 	int *httpStatus,
