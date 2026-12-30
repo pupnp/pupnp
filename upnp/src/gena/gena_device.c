@@ -51,6 +51,7 @@
 #include "upnp.h"
 #include "upnpdebug.h"
 #include "upnpdebug_internal.h"
+#include "upnputil.h"
 #include "uri.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -110,9 +111,12 @@ int genaUnregisterDevice(
  * \brief Generates XML property set for notifications.
  *
  * The values are the text of the variables: they are escaped here, as
- * ixmlPrintNode() does for the property set of UpnpNotifyExt().
+ * ixmlPrintNode() does for the property set of UpnpNotifyExt(). The names
+ * become element names, which cannot be escaped: a name that is not an XML
+ * name is refused instead.
  *
- * \return XML_SUCCESS if successful else returns UPNP_E_OUTOF_MEMORY.
+ * \return XML_SUCCESS if successful, else UPNP_E_INVALID_PARAM for a name
+ * that is not an XML name, or UPNP_E_OUTOF_MEMORY.
  *
  * \note The XML_VERSION comment is NOT sent due to interoperability issues
  * 	with other UPnP vendors.
@@ -136,6 +140,10 @@ static int GeneratePropertySet(
 	if (membuffer_append_str(&buffer, XML_PROPERTYSET_HEADER) != 0)
 		goto ExitFunction;
 	for (counter = 0; counter < count; counter++) {
+		if (!is_valid_xml_name(names[counter])) {
+			ret = UPNP_E_INVALID_PARAM;
+			goto ExitFunction;
+		}
 		if (membuffer_append_str(&buffer, "<e:property>\n<") != 0 ||
 			membuffer_append_str(&buffer, names[counter]) != 0 ||
 			membuffer_append_str(&buffer, ">") != 0 ||

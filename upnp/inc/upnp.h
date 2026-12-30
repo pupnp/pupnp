@@ -1646,7 +1646,8 @@ UPNP_EXPORT_SPEC int UpnpAcceptSubscription(
 	/*! [in] The unique service identifier of the service generating the
 	   event. */
 	const char *ServID,
-	/*! [in] Pointer to an array of event variables. */
+	/*! [in] Pointer to an array of event variables. Each name becomes an
+	 * element name in the event: it must be an XML name. */
 	const char **VarName,
 	/*! [in] Pointer to an array of values for the event variables. The
 	 * values are plain text: the library escapes them for XML. */
@@ -1723,7 +1724,8 @@ UPNP_EXPORT_SPEC int UpnpNotify(
 	const char *DevID,
 	/*! [in] The unique identifier of the service generating the event. */
 	const char *ServID,
-	/*! [in] Pointer to an array of variables that have changed. */
+	/*! [in] Pointer to an array of variables that have changed. Each name
+	 * becomes an element name in the event: it must be an XML name. */
 	const char **VarName,
 	/*! [in] Pointer to an array of new values for those variables. The
 	 * values are plain text: the library escapes them for XML. */

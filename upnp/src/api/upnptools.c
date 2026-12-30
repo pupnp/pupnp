@@ -43,6 +43,8 @@
 	#include "upnp.h"
 	#include "upnptools.h"
 
+	#include "upnputil.h"
+
 	#include "ThreadPool.h"
 
 	#include "uri.h"
@@ -211,6 +213,10 @@ static int addToAction(
 	if (ActionName == NULL || ServType == NULL) {
 		return UPNP_E_INVALID_PARAM;
 	}
+	/* The argument name becomes an element name, which nothing escapes. */
+	if (ArgName != NULL && !is_valid_xml_name(ArgName)) {
+		return UPNP_E_INVALID_PARAM;
+	}
 
 	if (*ActionDoc == NULL) {
 		ActBuff = (char *)malloc(HEADER_LENGTH);
@@ -334,6 +340,11 @@ static IXML_Document *makeAction(
 		for (;;) {
 			ArgValue = va_arg(ArgList, const char *);
 			if (ArgName != NULL) {
+				if (!is_valid_xml_name(ArgName)) {
+					ixmlDocument_free(ActionDoc);
+
+					return NULL;
+				}
 				node = ixmlNode_getFirstChild(
 					(IXML_Node *)ActionDoc);
 				Ele = ixmlDocument_createElement(
@@ -437,6 +448,12 @@ IXML_Document *UpnpCreatePropertySet(int NumArg, const char *Arg, ...)
 	while (Idx++ != NumArg) {
 		ArgValue = va_arg(ArgList, const char *);
 		if (ArgName != NULL /*&& ArgValue != NULL */) {
+			if (!is_valid_xml_name(ArgName)) {
+				va_end(ArgList);
+				ixmlDocument_free(PropSet);
+
+				return NULL;
+			}
 			node = ixmlNode_getFirstChild((IXML_Node *)PropSet);
 			Ele1 = ixmlDocument_createElement(
 				PropSet, "e:property");
@@ -469,7 +486,8 @@ int UpnpAddToPropertySet(
 	IXML_Node *Txt;
 	int rc;
 
-	if (ArgName == NULL) {
+	/* The argument name becomes an element name, which nothing escapes. */
+	if (ArgName == NULL || !is_valid_xml_name(ArgName)) {
 		return UPNP_E_INVALID_PARAM;
 	}
 
