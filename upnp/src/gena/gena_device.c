@@ -1375,10 +1375,15 @@ int gena_validate_delivery_urls(
 				genaAddr6 = &genaAddr6UlaGua;
 				if_prefix = gIF_IPV6_ULA_GUA_PREFIX_LENGTH;
 			}
-			/* We assume that IPv6 prefix is a multiple of 8 */
-			if (memcmp(deliveryAddr6->sin6_addr.s6_addr,
-				    genaAddr6->s6_addr,
-				    if_prefix / 8)) {
+			/* We assume that IPv6 prefix is a multiple of 8. A
+			 * length below 8 means the platform reported no
+			 * prefix at all: comparing zero bytes matches every
+			 * address and hands the subscriber the whole
+			 * Internet as a delivery target, so refuse. */
+			if (if_prefix < 8 ||
+				memcmp(deliveryAddr6->sin6_addr.s6_addr,
+					genaAddr6->s6_addr,
+					if_prefix / 8)) {
 				inet_ntop(AF_INET6,
 					&deliveryAddr6->sin6_addr,
 					deliveryAddrString,
