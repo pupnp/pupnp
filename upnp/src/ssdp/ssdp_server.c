@@ -816,6 +816,7 @@ static UPNP_INLINE int start_event_handler(
 	ssdp_thread_data *data = (ssdp_thread_data *)Data;
 
 	parser = &data->parser;
+	parser->is_ssdp = 1;
 	status = parser_parse(parser);
 	if (status == (parse_status_t)PARSE_FAILURE) {
 		if (parser->msg.method != (http_method_t)HTTPMETHOD_NOTIFY ||

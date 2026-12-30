@@ -190,9 +190,11 @@ static UPNP_INLINE int is_control_char(int c)
  * Function :	is_qdtext_char
  *
  * Parameters :
- *	IN char cc ; character to be tested for CR/LF
+ *	IN char cc ; character to be tested
  *
- * Description :	Determines if the passed value is permissible in qdtext
+ * Description :	Determines if the passed value is permissible in qdtext.
+ *	CR and LF are not (RFC 9110, 5.6.4): a line ends there for other
+ *	recipients, also within quotes.
  *
  ************************************************************************/
 static UPNP_INLINE int is_qdtext_char(int c)
@@ -200,8 +202,7 @@ static UPNP_INLINE int is_qdtext_char(int c)
 	/* we don't check for this; it's checked in get_token() */
 	assert(c != '"');
 
-	return (c >= 32 && c != 127) || c < 0 || c == TOKCHAR_CR ||
-	       c == TOKCHAR_LF || c == '\t';
+	return (c >= 32 && c != 127) || c < 0 || c == '\t';
 }
 
 /************************************************************************
@@ -295,10 +296,13 @@ static parse_status_t scanner_get_token(
 				break;
 			} else if (c == '\\') {
 				if (cursor < null_terminator) {
-					/* c = *cursor++; */
-					cursor++;
-					/* the char after '\\' could be ANY
-					 * octet */
+					c = *cursor++;
+					/* the char after '\\' could be any
+					 * octet, but not NUL or the end of the
+					 * line */
+					if (c == '\0' || c == TOKCHAR_CR ||
+						c == TOKCHAR_LF)
+						return PARSE_FAILURE;
 				}
 				/* else, while loop handles incomplete buf */
 			} else if (is_qdtext_char(c)) {
@@ -694,6 +698,27 @@ static UPNP_INLINE parse_status_t match_non_ws_string(
 }
 
 /************************************************************************
+ * Function :	is_nul_or_bare_cr
+ *
+ * Parameters :
+ *	IN const memptr* token ;	Token read by scanner_get_token()
+ *	IN token_type_t tok_type ;	Type of the token
+ *
+ * Description :	Tells if the token is a NUL or a CR without LF. Neither
+ *	is valid in a field value (RFC 9110, 5.5), and a bare CR is not valid
+ *	in any other line of a message either (RFC 9112, 2.2).
+ *
+ * Return : int ;
+ *	1 if it is one of them, 0 if not
+ ************************************************************************/
+static UPNP_INLINE int is_nul_or_bare_cr(
+	const memptr *token, token_type_t tok_type)
+{
+	return tok_type == (token_type_t)TT_CTRL &&
+	       (token->buf[0] == '\0' || token->buf[0] == TOKCHAR_CR);
+}
+
+/************************************************************************
  * Function :	match_raw_value
  *
  * Parameters :
@@ -733,10 +758,7 @@ static UPNP_INLINE parse_status_t match_raw_value(
 	while (!done) {
 		status = scanner_get_token(scanner, &token, &tok_type);
 		if (status == (parse_status_t)PARSE_OK &&
-			tok_type == (token_type_t)TT_CTRL &&
-			(token.buf[0] == '\0' || token.buf[0] == TOKCHAR_CR)) {
-			/* NUL or bare CR: invalid in a field value
-			 * (RFC 9110, 5.5) */
+			is_nul_or_bare_cr(&token, tok_type)) {
 			status = PARSE_FAILURE;
 		}
 		if (status == (parse_status_t)PARSE_OK) {
@@ -891,8 +913,9 @@ static UPNP_INLINE parse_status_t match_int(
  *	OUT memptr* str ;	Buffer to copy scanner buffer contents to
  *
  * Description: Reads data until end of line; the crlf at the end of
- *	line is not consumed. On error, scanner is not restored. On
- *	success, 'str' points to a string that runs until eol
+ *	line is not consumed. A NUL or a bare CR in the line is an error.
+ *	On error, scanner is not restored. On success, 'str' points to a
+ *	string that runs until eol
  *
  * Returns:
  *   PARSE_OK
@@ -913,6 +936,10 @@ static UPNP_INLINE parse_status_t read_until_crlf(
 	/* read until we hit a crlf */
 	do {
 		status = scanner_get_token(scanner, &token, &tok_type);
+		if (status == (parse_status_t)PARSE_OK &&
+			is_nul_or_bare_cr(&token, tok_type)) {
+			status = PARSE_FAILURE;
+		}
 	} while (status == (parse_status_t)PARSE_OK &&
 		 tok_type != (token_type_t)TT_CRLF);
 
@@ -1598,7 +1625,14 @@ parse_status_t parser_parse_headers(http_parser_t *parser)
 		default:
 			return PARSE_FAILURE; /* didn't see header name */
 		}
-		status = match(scanner, " : %R%c", &hdr_value);
+		/* A recipient that does not know the field "Content-Length "
+		 * or "Transfer-Encoding " frames the body in another way, so a
+		 * request with whitespace before the colon must be refused
+		 * (RFC 9112, 5.1). An SSDP message ends with its datagram. */
+		status = match(scanner,
+			parser->msg.is_request && !parser->is_ssdp ? ": %R%c"
+								   : " : %R%c",
+			&hdr_value);
 		if (status != (parse_status_t)PARSE_OK) {
 			/* pushback tokens; useful only on INCOMPLETE error */
 			scanner->cursor = save_pos;
@@ -1894,6 +1928,30 @@ static UPNP_INLINE parse_status_t parser_parse_chunky_headers(
 }
 
 /************************************************************************
+ * Function: is_chunk_ext
+ *
+ * Parameters:
+ *	IN const memptr* text ;	What follows the size in a chunk-size line
+ *
+ * Description: Tells if the text is empty or starts a chunk extension with
+ *	a ';' (RFC 9112, 7.1.1). Some senders pad the size with whitespace,
+ *	so that is allowed too. The extension itself is not checked.
+ *
+ * Returns:
+ *	 1 if the text can follow a chunk size, 0 if not
+ ************************************************************************/
+static UPNP_INLINE int is_chunk_ext(const memptr *text)
+{
+	size_t i = (size_t)0;
+
+	while (i < text->length &&
+		(text->buf[i] == ' ' || text->buf[i] == '\t'))
+		i++;
+
+	return i == text->length || text->buf[i] == ';';
+}
+
+/************************************************************************
  * Function: parser_parse_chunky_entity
  *
  * Parameters:
@@ -1913,7 +1971,7 @@ static UPNP_INLINE parse_status_t parser_parse_chunky_entity(
 	scanner_t *scanner = &parser->scanner;
 	parse_status_t status;
 	size_t save_pos;
-	memptr dummy;
+	memptr chunk_ext;
 	int chunk_size;
 
 	assert(parser->ent_position == ENTREAD_USING_CHUNKED);
@@ -1921,7 +1979,7 @@ static UPNP_INLINE parse_status_t parser_parse_chunky_entity(
 	save_pos = scanner->cursor;
 
 	/* get size of chunk, discard extension, discard CRLF */
-	status = match(scanner, "%x%L%c", &chunk_size, &dummy);
+	status = match(scanner, "%x%L%c", &chunk_size, &chunk_ext);
 	if (status != (parse_status_t)PARSE_OK) {
 		scanner->cursor = save_pos;
 		/* Everything past the cursor is the unterminated chunk-size
@@ -1954,6 +2012,10 @@ static UPNP_INLINE parse_status_t parser_parse_chunky_entity(
 			__LINE__,
 			"CHUNK COULD NOT BE PARSED\n");
 		return status;
+	}
+	if (!is_chunk_ext(&chunk_ext)) {
+		parser->http_error_code = HTTP_BAD_REQUEST;
+		return PARSE_FAILURE;
 	}
 
 	parser->chunk_size = (size_t)chunk_size;

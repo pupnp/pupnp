@@ -221,6 +221,8 @@ typedef struct
 	/*! read-only; this is set to 1 if a NOTIFY request has no
 	 * content-length. used to read valid ssdp notify msg. */
 	int valid_ssdp_notify_hack;
+	/*! set to 1 for a message read from an SSDP socket. */
+	int is_ssdp;
 	/* private data -- don't touch. */
 	parser_pos_t position;
 	int ent_position;
