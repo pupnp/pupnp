@@ -1094,6 +1094,10 @@ INSTANTIATE_TEST_SUITE_P(Values,
 // a "0x" prefix. RFC 9112 7.1 allows hex digits only, and a recipient that
 // stops at the first character that is not one reads "0x5" as the last chunk
 // and the chunk data as the next message.
+//
+// Only a chunk extension, which starts with a ';', can follow the size (RFC
+// 9112 7.1.1), and a bare CR is not valid in the line (2.2). Anything up to the
+// end of the line was skipped.
 class ChunkSizeTestSuite : public ::testing::TestWithParam<const char *>
 {
 protected:
@@ -1177,7 +1181,13 @@ INSTANTIATE_TEST_SUITE_P(Bodies,
 		"5\r\nHELLO\r\n0x0\r\n\r\n",
 		"5\r\nHELLO\r\n+0\r\n\r\n",
 		"5\r\nHELLO\r\n-0\r\n\r\n",
-		"5x\r\nHELLO\r\n0\r\n\r\n"));
+		"5x\r\nHELLO\r\n0\r\n\r\n",
+		"5 6\r\nHELLO\r\n0\r\n\r\n",
+		"5,6\r\nHELLO\r\n0\r\n\r\n",
+		"5\rX\r\nHELLO\r\n0\r\n\r\n",
+		"5;a\rX\r\nHELLO\r\n0\r\n\r\n",
+		"5;a=\"\r\nHELLO\r\n0\r\n\r\n\"\r\nHELLO\r\n0\r\n\r\n",
+		"5\r\nHELLO\r\n0 5\r\n\r\n"));
 
 using ValidChunkSizeTestSuite = ChunkSizeTestSuite;
 
@@ -1195,6 +1205,8 @@ INSTANTIATE_TEST_SUITE_P(Bodies,
 	::testing::Values("b\r\nHELLO WORLD\r\n0\r\n\r\n",
 		"B\r\nHELLO WORLD\r\n0\r\n\r\n",
 		"000b\r\nHELLO WORLD\r\n000\r\n\r\n",
+		"b ; name=\"a b\"\r\nHELLO WORLD\r\n0\r\n\r\n",
+		"b  \r\nHELLO WORLD\r\n0 \r\n\r\n",
 		"b;name=value\r\nHELLO WORLD\r\n0;last\r\n\r\n",
 		"5\r\nHELLO\r\n6\r\n WORLD\r\n0\r\n\r\n"));
 
@@ -1824,6 +1836,102 @@ TEST_F(HeaderValueCtrlTestSuite, AcceptsFoldedHeaderValue)
 			  &http_err),
 		UPNP_E_SUCCESS);
 }
+
+// The value of the parameter is the header fields and body of a message.
+class HeaderFramingTestSuite
+    : public HeaderValueCtrlTestSuite,
+      public ::testing::WithParamInterface<const char *>
+{
+protected:
+	int RecvRequest(int *http_err)
+	{
+		return Recv(std::string("NOTIFY /upnp/event HTTP/1.1\r\n"
+					"HOST: 127.0.0.1:49152\r\n") +
+				    GetParam(),
+			HTTPMETHOD_UNKNOWN,
+			http_err);
+	}
+
+	int RecvResponse(int *http_err)
+	{
+		return Recv(std::string("HTTP/1.1 200 OK\r\n") + GetParam(),
+			HTTPMETHOD_GET,
+			http_err);
+	}
+};
+
+// Whitespace before the colon of a header field was skipped. A server must
+// refuse such a request (RFC 9112 5.1): a recipient that takes the whitespace
+// for a part of the name does not see a Content-Length or a Transfer-Encoding
+// there, and ends the message somewhere else.
+using SpaceBeforeColonTestSuite = HeaderFramingTestSuite;
+
+TEST_P(SpaceBeforeColonTestSuite, RequestIsRejectedWithBadRequest)
+{
+	int http_err;
+	EXPECT_EQ(RecvRequest(&http_err), UPNP_E_BAD_HTTPMSG);
+	EXPECT_EQ(http_err, HTTP_BAD_REQUEST);
+}
+
+// The rule is for servers only.
+TEST_P(SpaceBeforeColonTestSuite, ResponseIsAccepted)
+{
+	int http_err;
+	EXPECT_EQ(RecvResponse(&http_err), UPNP_E_SUCCESS);
+}
+
+INSTANTIATE_TEST_SUITE_P(Messages,
+	SpaceBeforeColonTestSuite,
+	::testing::Values("Content-Length : 5\r\n\r\nHELLO",
+		"Content-Length\t: 5\r\n\r\nHELLO",
+		"Content-Length\r\n : 5\r\n\r\nHELLO",
+		"Transfer-Encoding : chunked\r\n\r\n"
+		"5\r\nHELLO\r\n0\r\n\r\n",
+		"X-Other : 1\r\nContent-Length: 5\r\n\r\nHELLO",
+		"Transfer-Encoding: chunked\r\n\r\n"
+		"5\r\nHELLO\r\n0\r\nX-Trailer : 1\r\n\r\n"));
+
+// A line break within quotes did not end the line, so the fields up to the next
+// quote became a part of the value. A recipient that splits the lines first
+// sees them.
+using LineBreakInQuotesTestSuite = HeaderFramingTestSuite;
+
+TEST_P(LineBreakInQuotesTestSuite, RequestIsRejectedWithBadRequest)
+{
+	int http_err;
+	EXPECT_EQ(RecvRequest(&http_err), UPNP_E_BAD_HTTPMSG);
+	EXPECT_EQ(http_err, HTTP_BAD_REQUEST);
+}
+
+TEST_P(LineBreakInQuotesTestSuite, ResponseIsRejected)
+{
+	int http_err;
+	EXPECT_EQ(RecvResponse(&http_err), UPNP_E_BAD_HTTPMSG);
+}
+
+INSTANTIATE_TEST_SUITE_P(Messages,
+	LineBreakInQuotesTestSuite,
+	::testing::Values("X-A: \"\r\nTransfer-Encoding: chunked\r\nX-B: \"\r\n"
+			  "Content-Length: 5\r\n\r\nHELLO",
+		"X-A: \"\nTransfer-Encoding: chunked\nX-B: \"\r\n"
+		"Content-Length: 5\r\n\r\nHELLO",
+		"X-A: \"\\\r\nTransfer-Encoding: chunked\r\nX-B: \"\r\n"
+		"Content-Length: 5\r\n\r\nHELLO",
+		"X-A: \"a\rb\"\r\nContent-Length: 5\r\n\r\nHELLO"));
+
+using QuotedValueTestSuite = HeaderFramingTestSuite;
+
+TEST_P(QuotedValueTestSuite, IsAccepted)
+{
+	int http_err;
+	EXPECT_EQ(RecvRequest(&http_err), UPNP_E_SUCCESS);
+}
+
+INSTANTIATE_TEST_SUITE_P(Messages,
+	QuotedValueTestSuite,
+	::testing::Values("X-A: \"a\tb: c\"\r\nContent-Length: 5\r\n\r\nHELLO",
+		"X-A: \"a\\\"b\\\\\"\r\nContent-Length: 5\r\n\r\nHELLO",
+		"X-A: a;\r\n b=\"c\"\r\nContent-Length: 5\r\n\r\nHELLO"));
 
 int main(int argc, char **argv)
 {
