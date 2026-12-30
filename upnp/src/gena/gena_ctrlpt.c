@@ -727,13 +727,18 @@ int genaSubscribe(UpnpClient_Handle client_handle,
 	GenlibClientSubscription_set_SID(newSubscription, out_sid);
 	GenlibClientSubscription_set_ActualSID(newSubscription, ActualSID);
 	GenlibClientSubscription_set_EventURL(newSubscription, EventURL);
-	GenlibClientSubscription_set_Next(
-		newSubscription, handle_info->ClientSubList);
-	handle_info->ClientSubList = newSubscription;
 
 	/* schedule expiration event */
 	return_code = ScheduleGenaAutoRenew(
 		client_handle, generation, *TimeOut, newSubscription);
+	if (return_code != GENA_SUCCESS)
+		goto error_handler;
+
+	/* The error handler deletes the subscription, so it goes in the list
+	 * only now. The renewal cannot run before the handle is unlocked. */
+	GenlibClientSubscription_set_Next(
+		newSubscription, handle_info->ClientSubList);
+	handle_info->ClientSubList = newSubscription;
 
 error_handler:
 	UpnpString_delete(ActualSID);
