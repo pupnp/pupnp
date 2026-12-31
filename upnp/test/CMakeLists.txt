@@ -232,6 +232,26 @@ if(UPNP_BUILD_STATIC)
 	)
 endif()
 
+# gena_validate_delivery_urls() accepted any IPv6 delivery URL while the
+# interface prefix length was unknown. The function and the gIF_IPV6_*
+# globals the test sets have hidden visibility in the shared library, so
+# this one is static only.
+if(UPNP_BUILD_STATIC)
+	add_executable(test-upnp-gena-delivery-prefix-static
+		test_gena_delivery_prefix.c)
+	target_link_libraries(test-upnp-gena-delivery-prefix-static
+		PRIVATE upnp_static)
+	target_include_directories(test-upnp-gena-delivery-prefix-static
+		PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src/inc
+		PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src/threadutil)
+	if(HAVE_MACRO_PREFIX_MAP)
+		target_compile_options(test-upnp-gena-delivery-prefix-static
+			PRIVATE -fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=.)
+	endif()
+	add_test(NAME test-upnp-gena-delivery-prefix-static
+		COMMAND test-upnp-gena-delivery-prefix-static)
+endif()
+
 # GHSA-ggw2-jjv9-h22c: runs a fake publisher thread, then sends NOTIFY
 # requests with malformed SIDs to the control point.
 UPNP_Add_Unit_Test(test-upnp-gena-notify-sid test_gena_notify_sid.c)
